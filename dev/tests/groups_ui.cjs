@@ -172,10 +172,10 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    const {context,page,errors,groupDateChanges,ongoingState}=await open(theme);await openChallenge(page,idOngoing);
    assert.equal(await page.locator('.group-goal-period').innerText(),'Since Oct 1');
    const edit=async()=>{await page.locator('[data-challenge-options]').click();await page.locator('[data-challenge-edit]').click();await page.locator('.group-challenge-form').waitFor();};
-   await edit();const date=page.getByLabel('End date',{exact:true}),remove=page.locator('[data-challenge-clear-date]');
-   assert.equal(await date.inputValue(),'');assert(await remove.isHidden());assert.equal(await page.locator('.group-challenge-form p').count(),0,'no date helper paragraph');
-   await date.fill('2026-11-14');await page.locator('.group-challenge-form button[type=submit]').click();await page.waitForFunction(()=>!document.querySelector('.group-goal-period'));
-   await edit();assert.equal(await date.inputValue(),'2026-11-14');await remove.click();await page.locator('.group-challenge-form button[type=submit]').click();await page.locator('.group-goal-period').waitFor();
+   await edit();const date=page.locator('.group-challenge-form [name=event_date]');
+   assert.equal(await date.inputValue(),'');assert.equal(await page.locator('.group-challenge-form [data-no-end]').count(),1);assert.equal(await page.locator('.group-challenge-form p').count(),0,'no date helper paragraph');
+   await page.locator('.group-challenge-form [data-expand="event_date"]').click();await date.fill('2026-11-14');await page.locator('.group-challenge-form button[type=submit]').click();await page.waitForFunction(()=>!document.querySelector('.group-goal-period'));
+   await edit();assert.equal(await date.inputValue(),'2026-11-14');await page.locator('.group-challenge-form [data-expand="event_date"]').click();await page.locator('.group-challenge-form [data-no-end]').click();await page.locator('.group-challenge-form button[type=submit]').click();await page.locator('.group-goal-period').waitFor();
    assert.deepEqual(groupDateChanges,[{event_date:'2026-11-14'},{event_date:null}]);assert.equal(ongoingState().updates[0].reactions.clap,1,'date edits preserve updates');assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
   }
   async function challengeGoalJourney(theme,width=390,height=844,edit=false){
