@@ -1808,9 +1808,13 @@ class GroupChallengeUpgrade(unittest.TestCase):
         c.execute(migration[migration.index('INSERT INTO group_challenges('):])
 
     def upgrade(self, c):
-        c.execute('DROP TABLE group_challenge_members,group_challenges')
+        # This branch adds a notification FK after the group schema migration.
+        # Drop it with the test-only reset and restore it after the old migration is replayed.
+        c.execute('DROP TABLE group_challenge_members,group_challenges CASCADE')
         c.execute('DROP FUNCTION fit_group_challenge_access(uuid,bigint)')
         c.execute(self.migration)
+        c.execute('ALTER TABLE notifications ADD CONSTRAINT notifications_group_challenge_id_fkey '
+                  'FOREIGN KEY(group_challenge_id) REFERENCES group_challenges(id) ON DELETE CASCADE')
 
     def challenge(self, c, gid, who, title):
         return c.execute("""INSERT INTO group_challenges(group_id,creator_id,title,metric,target,unit,
@@ -2138,7 +2142,7 @@ class GroupChallengeAPI(unittest.TestCase):
         self.assertEqual(self.clients[1].put(path,json=edit).status_code,409)
         self.assertFalse(self.clients[1].get('/api/groups/'+self.gid).json()['closed'])
 
-    def test_new_challenge_keeps_join_off_and_notifies_members_who_share(self):
+    def test_new_challenge_keeps_join_off_and_notifies_eligible_members(self):
         self.assertEqual(self.accept(self.token,3).status_code,200)  # Explicit OFF, with no existing independent choice.
         q=self.create();path=self.root+'/'+q['id']
         self.assertFalse(self.clients[3].get(path).json()['share_total'])
@@ -2146,7 +2150,7 @@ class GroupChallengeAPI(unittest.TestCase):
             rows=c.execute('SELECT user_id,share_total FROM group_challenge_members WHERE challenge_id=%s',(q['id'],)).fetchall()
             self.assertEqual({r['user_id']:r['share_total'] for r in rows},{uid:i!=3 for i,uid in enumerate(self.ids)})
             notices=c.execute("SELECT user_id FROM notifications WHERE group_id=%s AND kind='group_challenge' AND group_challenge_id=%s",(self.gid,q['id'])).fetchall()
-            self.assertEqual({r['user_id'] for r in notices},{self.ids[0],self.ids[2]})
+            self.assertEqual({r['user_id'] for r in notices},{self.ids[0],self.ids[2],self.ids[3]})
             self.assertEqual(c.execute('SELECT count(*) AS n FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['n'],0)
 
     def test_challenge_notice_matches_group_mute_block_creator_and_active_rules(self):
@@ -2157,7 +2161,7 @@ class GroupChallengeAPI(unittest.TestCase):
         q=self.create();
         with db.connect() as c:
             self.assertEqual(c.execute("SELECT user_id FROM notifications WHERE kind='group_challenge' AND group_challenge_id=%s",(q['id'],)).fetchall(),[{'user_id':self.ids[3]}])
-            c.execute("UPDATE group_members SET status='removed' WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[3]))
+            c.execute("UPDATE group_members SET status='removed',removed_invite_generation=1 WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[3]))
         self.assertFalse(any(item['kind']=='group_challenge' for item in self.clients[3].get('/api/notifications').json()['items']),
                          'leaving the group hides its challenge notice')
 
