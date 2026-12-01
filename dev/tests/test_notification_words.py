@@ -1,7 +1,10 @@
 """Fixed fictional workout facts, no database/model/provider/device calls."""
+import ast
 import datetime as dt
 import copy
 import math
+import re
+from pathlib import Path
 from app import notification_words as words
 
 ROW={'id':7,'user_id':1,'activity_id':2,'recipient_name':'Alex Example','sport':'run','activity':'Morning Run','distance_m':8062.81344,'moving_s':2460,'elapsed_s':2500,'units':'imperial'}
@@ -60,6 +63,41 @@ def run():
     assert '\n' not in title and '\u202e' not in title and len(title)<40 and len(body)<160 and '…' in body
     assert not any(word in (title+body).lower()for word in ['calorie','streak','kit'])
     assert ROW==original
+    # Keep the notification route templates and native path gate in sync without importing server dependencies.
+    source=Path('app/static/native.js').read_text()
+    route=re.search(r'const PUSH_PATH = /(.*)/;',source)
+    assert route, 'native push path allowlist is present'
+    allowed=re.compile(route.group(1))
+    group='12345678-1234-4abc-8def-1234567890ab'
+    notify_tree=ast.parse(Path('app/notify.py').read_text())
+    words_fn=next(node for node in notify_tree.body if isinstance(node,ast.FunctionDef) and node.name=='_words')
+    def route_template(node):
+        if isinstance(node,ast.Constant) and isinstance(node.value,str):return node.value
+        if isinstance(node,ast.FormattedValue):return '{}'
+        if isinstance(node,ast.JoinedStr):return ''.join(route_template(part) for part in node.values)
+        if isinstance(node,ast.BinOp) and isinstance(node.op,ast.Add):return route_template(node.left)+route_template(node.right)
+        return '{}'
+    templates={route_template(node.value.elts[1]) for node in ast.walk(words_fn)
+               if isinstance(node,ast.Return) and isinstance(node.value,ast.Tuple) and len(node.value.elts)==2}
+    examples={
+        '/track': ['/track'],
+        '/notifications?{}={}': ['/notifications?summary=2026-11','/notifications?year=2026'],
+        '/me/people': ['/me/people'],
+        '/me/milestones': ['/me/milestones'],
+        '/me/challenges/{}': ['/me/challenges/fictional-challenge'],
+        '/groups/{}': [f'/groups/{group}'],
+        '/groups/invites/{}': ['/groups/invites/23'],
+        '/activity/{}?edit=1': ['/activity/42?edit=1'],
+        '/me/friends': ['/me/friends'],
+        '/activity': ['/activity'],
+        '/activity/{}': ['/activity/42'],
+        '/food/cook/{}': ['/food/cook/23'],
+    }
+    assert templates==set(examples),f'notify._words link templates changed; update and review the native allowlist: {templates ^ set(examples)}'
+    for links in examples.values():
+        for link in links:assert allowed.fullmatch(link),f'notify._words emitted a path native.js would drop: {link}'
+    group_challenge=f'/groups/{group}/challenges/abcdef01-2345-4abc-8def-1234567890ab'
+    assert allowed.fullmatch(group_challenge), 'the app-supported group challenge destination is allowed'
     print('Warm workout wording: sports/name/stable rotation, true highlight priority/ties, units, plain fallback, truncation and owner guards PASS')
 
 if __name__=='__main__':run()
