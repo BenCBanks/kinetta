@@ -50,8 +50,8 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
 }
 (async()=>{
  const browser=await (process.env.UI_BROWSER==='webkit'?webkit:chromium).launch(),contexts=[];
- async function open(theme,width=390,stripState='none',groupListState='none',holdGroupList=GROUP_LOADING_ONLY){
-  const context=await browser.newContext({viewport:{width,height:844},colorScheme:theme,serviceWorkers:'block',isMobile:true,hasTouch:true,timezoneId:GROUP_UPDATE_CLOCK.timezone});contexts.push(context);
+ async function open(theme,width=390,stripState='none',groupListState='none',holdGroupList=GROUP_LOADING_ONLY,height=844){
+  const context=await browser.newContext({viewport:{width,height},colorScheme:theme,serviceWorkers:'block',isMobile:true,hasTouch:true,timezoneId:GROUP_UPDATE_CLOCK.timezone});contexts.push(context);
   const login=await context.request.post(base+'/api/login',{headers:{Origin:base},data:{login:'alex',password:'blue kettle morning run'}});assert.equal(login.status(),200,'isolated demo account login');
     const postedGroups=[],linkJoinPosts=[],friendJoinPosts=[],friendDeclines=[],postedUpdates=[],groupPreferences=[],stripPosts=[],groupDateChanges=[],planSaves=[],groupList=groupListState==='list'?[{...ongoingGroup,title:'Fictional trail club'}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000015',title:'Morning miles group',event_date:'2026-12-31',weeks_to_event:8,event_state:'upcoming',training_for:'Marathon',total:214}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000016',title:'Weekend movement'}]:groupListState==='ongoing'?[ongoingGroup]:[],updateCheers=[{login:'fictional_member',name:'Fictional member',photo:false,kind:'clap'}];let updateReactionPeopleReads=0,stripData={...stripFixtures[stripState]},updatesState={...updatesGroup,monday_recap_enabled:false,monday_recap:null,updates:updatesGroup.updates.map(row=>({...row}))},ongoingState={...ongoingGroup,updates:ongoingGroup.updates.map(row=>({...row}))};
   let releaseGroupList,markGroupListStarted,markGroupListLoaded;const groupListGate=new Promise(resolve=>releaseGroupList=resolve),groupListStarted=new Promise(resolve=>markGroupListStarted=resolve),groupListLoaded=new Promise(resolve=>markGroupListLoaded=resolve);
@@ -179,7 +179,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    assert.deepEqual(groupDateChanges,[{event_date:'2026-11-14'},{event_date:null}]);assert.equal(ongoingState().updates[0].reactions.clap,1,'date edits preserve updates');assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
   }
   async function challengeGoalJourney(theme,width=390,height=844,edit=false){
-   const {context,page,errors}=await open(theme,width),posts=[],sports=['run','ride','walk','hike','swim','row','ski','workout','other'];
+   const {context,page,errors}=await open(theme,width,'none','none',false,height),posts=[],sports=['run','ride','walk','hike','swim','row','ski','workout','other'];
    if(edit)await context.route('**/api/groups/'+idThree+'/challenges/'+idThree,route=>{
     const method=route.request().method();
     if(method==='GET')return route.fulfill({json:{...challengeFixture({...three,goal_sports:sports}),id:idThree,legacy_goal:false,start_date:'2026-11-01',end_date:'2026-11-30'}});
