@@ -1,7 +1,7 @@
 // Fictional people groups and per-challenge progress; legacy recap, invites and updates stay covered.
 'use strict';
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const base=process.env.KINETTA_URL||'http://localhost:8798',shots=process.env.KINETTA_SHOTS;
+const base=process.env.KINETTA_URL||'http://localhost:8798',shots=process.env.KINETTA_SHOTS||(process.env.CI?'/tmp/kt-ci-shard-4-journey-shots':undefined);
 const GROUP_UPDATE_CLOCK=require('../screenshots/fixture-time.json'),GROUP_UPDATE_NOW=new Date(GROUP_UPDATE_CLOCK.instant),GROUP_UPDATE_TODAY=(()=>{const parts=new Intl.DateTimeFormat('en-US',{timeZone:GROUP_UPDATE_CLOCK.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(GROUP_UPDATE_NOW),part=type=>parts.find(value=>value.type===type)?.value;return`${part('year')}-${part('month')}-${part('day')}`;})(),GROUP_UPDATES_ONLY=process.env.KINETTA_GROUPS_UPDATES_ONLY==='1',GROUP_LIST_ONLY=process.env.KINETTA_GROUPS_LIST_ONLY==='1',GROUP_LOADING_ONLY=process.env.KINETTA_GROUP_LOADING_ONLY==='1',GROUP_DETAIL_ONLY=process.env.KINETTA_GROUPS_DETAIL_ONLY==='1',GROUP_INVITE_ONLY=process.env.KINETTA_GROUPS_INVITE_ONLY==='1',GROUP_HOME_EMPTY_ONLY=process.env.KINETTA_GROUPS_HOME_EMPTY_ONLY==='1';
 const GROUP_PICKER_ONLY=process.env.KINETTA_GROUPS_PICKER_ONLY==='1';
 const GROUP_CHALLENGE_CREATE_ONLY=process.env.KINETTA_GROUP_CHALLENGE_CREATE_ONLY==='1';
