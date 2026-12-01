@@ -102,54 +102,37 @@ const RecapEditor=(()=>{
     else if(typeof initial==='string'&&aliases[initial]){({period,offset}=periodArgs(initial));}
     else if(typeof initial==='string'&&['week','month','year'].includes(initial)){period=initial;offset=defaultOffset(period);}
     else{period='month';offset=defaultOffset(period);}
-    let data=null,version=0,sending=false,defaultApplied=false,canShare=false,openingShare=false;
-    const names=[['totals','Totals'],['calendar','Chart'],['highlights','Highlights'],['streak','Streak'],['food','Food'],['identity','Photo & username']];
-    sheet('Share progress',`<div class="seg vis3 recap-periods" role="group" aria-label="Recap period">${periods.map(([k,v])=>`<button type="button" data-recap-period="${k}" aria-pressed="${k===period}"><span>${v}</span></button>`).join('')}</div><div class="recap-period-nav"><button type="button" class="icon-btn" data-recap-prev aria-label="Previous period">‹</button><span id="recap-period-label" aria-live="polite"></span><button type="button" class="icon-btn" data-recap-next aria-label="Next period">›</button></div><fieldset class="recap-options"><legend>Include</legend><div>${names.map(([k,v])=>`<button type="button" data-recap-option="${k}" aria-pressed="${options[k]}"${k==='streak'?' aria-label="Activity streak (two or more active weeks in a row)"':''} disabled><span>${v}</span></button>`).join('')}</div></fieldset><p class="small muted" id="recap-streak-help" role="status" hidden></p><p class="small muted" id="recap-description"></p><p class="small muted" id="recap-status" role="status" data-ready="false"></p><button type="button" class="ghost wide" id="recap-retry" hidden>Retry data</button><div class="recap-actions"><button type="button" class="primary wide" id="recap-share" disabled>Preview and share</button></div>`,(b,close)=>{
-      b.closest('.sheet').classList.add('recap-sheet');
-      const path=location.pathname+location.search,current=()=>owner===readOwner()&&path===location.pathname+location.search,live=()=>current()&&b.isConnected,button=$('#recap-share',b),status=$('#recap-status',b);
-      const closeSelf=()=>close();App.closeActivityShare=closeSelf;
-      viewResources.set(b,()=>{version++;if(App.closeActivityShare===closeSelf)delete App.closeActivityShare;});
-      const periodLabel=$('#recap-period-label',b),previous=$('[data-recap-prev]',b),next=$('[data-recap-next]',b);
-      function updateNav(){
-        const matches=data?.period===period&&data?.offset===offset,start=matches?data.start:startFor(period,today(),offset);
-        periodLabel.textContent=navLabel(period,offset,start,matches?data.end:null);
-        previous.disabled=offset>=24;next.disabled=offset<=0;
-        previous.setAttribute('aria-label','Previous '+period);next.setAttribute('aria-label','Next '+period);
-      }
-      function controls(){
-        $$('[data-recap-option]',b).forEach(x=>{const k=x.dataset.recapOption,eligible=k!=='streak'||data?.streak_weeks>=2;x.disabled=sending||!data;if(eligible)x.removeAttribute('aria-disabled');else x.setAttribute('aria-disabled','true');x.setAttribute('aria-pressed',String(options[k]&&eligible));});
-        $$('[data-recap-period],[data-recap-prev],[data-recap-next]',b).forEach(x=>{if(x.matches('[data-recap-prev]'))x.disabled=sending||offset>=24;else if(x.matches('[data-recap-next]'))x.disabled=sending||offset<=0;else x.disabled=sending;});button.disabled=sending||!canShare;
-      }
-      async function make(reload=false){
-        $('#recap-streak-help',b).hidden=true;const run=++version;canShare=false;status.dataset.ready='false';controls();status.textContent='';$('#recap-retry',b).hidden=true;
-        try{
-          const fresh=reload||!data||data.period!==period||data.offset!==offset?await read(period,offset):data;if(!live()||run!==version)return;data={...fresh,units:App.me?.units||fresh.units};updateNav();
-          if(!saved&&!defaultApplied)options.streak=data.streak_weeks>=2;defaultApplied=true;
-          $('#recap-description',b).textContent='Totals and chart include Only me workouts; highlights use shared activities. No maps, places or body details.'+(options.food?' Food: logged and protein-goal days only.':'')+(options.identity?' Includes your photo and username.':'');
-          const hasData=data.activities>0||options.food&&data.food.logged_days>0,hasSections=options.totals||options.calendar||options.highlights&&data.highlights.length>0||options.streak&&data.streak_weeks>=2||options.food||options.identity;
-          canShare=hasData&&hasSections;
-          const messages=[];
-          if(data.from_cache)messages.push('Using the last data loaded for this period.');
-          if(!hasData)messages.push(data.food.logged_days?'No activities in this period. Turn on Food to include logged days, or choose another period.':'No activities in this period yet. Choose another period.');
-          status.textContent=messages.join(' ');
-        }catch(e){if(live()&&run===version){status.textContent=e.message;$('#recap-retry',b).hidden=false;}}
-        finally{if(live()&&run===version){status.dataset.ready='true';controls();}}
-      }
-      $$('[data-recap-period]',b).forEach(x=>x.onclick=()=>{if(sending||!live())return;period=x.dataset.recapPeriod;offset=defaultOffset(period);data=null;$$('[data-recap-period]',b).forEach(p=>p.setAttribute('aria-pressed',String(p===x)));updateNav();make(true);});
-      previous.onclick=()=>{if(sending||offset>=24||!live())return;offset++;data=null;updateNav();make(true);};
-      next.onclick=()=>{if(sending||offset<=0||!live())return;offset--;data=null;updateNav();make(true);};
-      $$('[data-recap-option]',b).forEach(x=>x.onclick=()=>{if(sending||!live())return;const k=x.dataset.recapOption;if(k==='streak'&&data?.streak_weeks<2){const help=$('#recap-streak-help',b);help.textContent='Available after two active weeks in a row.';help.hidden=false;return;}options[k]=!options[k];store.set(prefKey,options);make();});
-      $('#recap-retry',b).onclick=()=>make(true);
-      button.onclick=async()=>{if(sending||openingShare||!canShare||!live())return;openingShare=true;const recap={...data,period,offset},selected={...options},filename=`kinetta-${data.start}.png`;
-        const item={label:'Progress recap',filename,note:$('#recap-description',b).textContent,valid:current,build:async()=>{const result=await draw(recap,selected);if(!current())throw Error('The account changed.');if(typeof FeatureUsage!=='undefined')void FeatureUsage.event('share_picture',owner);return{...result,filename};},afterShare:()=>onShared?.(recap),afterSave:()=>onShared?.(recap)};
-        button.disabled=true;status.textContent='Preparing picture sharing…';
-        try{await loadShareArt();if(!live())return;close();ShareSheet.open({items:[item],title:'Share progress'});}
-        catch(error){if(live())status.textContent=(error.message||'Picture sharing could not load.')+' Tap Preview and share to try again.';}
-        finally{openingShare=false;if(live())controls();}
-      };
-      updateNav();
-      make(true);
-    });
+    let defaultApplied=false,latestRecap=null,usageRecorded=false,includeExpanded=false;
+    const names=[['totals','Totals'],['calendar','Chart'],['highlights','Highlights'],['streak','Streak'],['food','Food'],['identity','Photo & username']],initialValues={period,offset,...options};
+    const path=location.pathname+location.search,valid=()=>owner===readOwner()&&path===location.pathname+location.search;
+    const privacy=selected=>'Only me totals · shared highlights'+(selected.food?' · food days':'')+' · photo/username optional';
+    const includeSummary=values=>names.filter(([key])=>values[key]&&(key!=='streak'||item.streakEligible!==false)).map(([,label])=>label).join(' · ')||'None';
+    const item={label:'Progress recap',filename:'kinetta-progress.png',actionsLayout:'recap',sheetClass:['recap-sheet','recap-share-sheet'],statusId:'recap-status',sendId:'recap-share',initial:initialValues,valid,
+      renderControls:values=>`<div class="recap-share-controls"><div class="recap-periods" role="group" aria-label="Recap period">${periods.map(([key,label])=>`<button type="button" data-recap-period="${key}" aria-pressed="${key===values.period}"><span>${label}</span></button>`).join('')}</div><div class="recap-period-nav"><button type="button" class="icon-btn" data-recap-prev aria-label="Previous period">‹</button><span id="recap-period-label" data-recap-period-label aria-live="polite"></span><button type="button" class="icon-btn" data-recap-next aria-label="Next period">›</button></div><fieldset class="recap-options"><legend class="vh">Include options</legend><button type="button" class="recap-include-toggle" data-recap-include-toggle aria-expanded="${includeExpanded}" aria-controls="recap-include-choices"><span>Include</span><span data-recap-include-summary>${includeSummary(values)}</span><span class="recap-include-chevron" aria-hidden="true">${includeExpanded?'⌃':'⌄'}</span></button><div id="recap-include-choices" class="recap-option-list"${includeExpanded?'':' hidden'}>${names.map(([key,label])=>`<button type="button" data-recap-option="${key}" aria-pressed="${!!values[key]}"${key==='streak'?' aria-label="Activity streak (two or more active weeks in a row)"':''}>${label}</button>`).join('')}</div></fieldset><p id="recap-streak-help" role="status" hidden></p><button type="button" class="linkbtn wide" data-recap-retry hidden>Retry data</button></div>`,
+      bindControls:(root,{values,refresh,setNote})=>{
+        const label=$('[data-recap-period-label]',root),prev=$('[data-recap-prev]',root),next=$('[data-recap-next]',root),retry=$('[data-recap-retry]',root);
+        const includeToggle=$('[data-recap-include-toggle]',root),includeChoices=$('#recap-include-choices',root),includeSummaryNode=$('[data-recap-include-summary]',root);
+        const update=()=>{label.textContent=navLabel(values.period,values.offset,startFor(values.period,today(),values.offset));prev.disabled=values.offset>=24;next.disabled=values.offset<=0;prev.setAttribute('aria-label','Previous '+values.period);next.setAttribute('aria-label','Next '+values.period);};
+        const updateInclude=()=>{includeSummaryNode.textContent=includeSummary(values);includeToggle.setAttribute('aria-expanded',String(includeExpanded));includeChoices.hidden=!includeExpanded;includeToggle.querySelector('.recap-include-chevron').textContent=includeExpanded?'⌃':'⌄';setNote(privacy(values));};
+        includeToggle.onclick=()=>{includeExpanded=!includeExpanded;updateInclude();};
+        $$('[data-recap-period]',root).forEach(button=>button.onclick=()=>{values.period=button.dataset.recapPeriod;values.offset=defaultOffset(values.period);$$('[data-recap-period]',root).forEach(option=>option.setAttribute('aria-pressed',String(option===button)));update();refresh();});
+        prev.onclick=()=>{if(values.offset>=24)return;values.offset++;update();refresh();};next.onclick=()=>{if(values.offset<=0)return;values.offset--;update();refresh();};
+        $$('[data-recap-option]',root).forEach(button=>button.onclick=()=>{const key=button.dataset.recapOption;if(key==='streak'&&item.streakEligible===false){const help=$('#recap-streak-help',root);help.textContent='Available after two active weeks in a row.';help.hidden=false;return;}values[key]=!values[key];button.setAttribute('aria-pressed',String(values[key]));updateInclude();store.set(prefKey,Object.fromEntries(names.map(([name])=>[name,!!values[name]])));refresh();});
+        retry.onclick=()=>{retry.hidden=true;refresh();};item.showRetry=()=>{retry.hidden=false;};item.hideRetry=()=>{retry.hidden=true;};updateInclude();update();
+      },
+      build:async values=>{
+        const fresh=await read(values.period,values.offset);if(!valid())throw Error('The account changed.');const data={...fresh,units:App.me?.units||fresh.units};
+        const selected=Object.fromEntries(names.map(([key])=>[key,!!values[key]]));if(!saved&&!defaultApplied){selected.streak=data.streak_weeks>=2;defaultApplied=true;}
+        const recap={...data,period:values.period,offset:values.offset};latestRecap=recap;
+        const hasData=data.activities>0||selected.food&&data.food.logged_days>0,hasSections=selected.totals||selected.calendar||selected.highlights&&data.highlights.length>0||selected.streak&&data.streak_weeks>=2||selected.food||selected.identity;
+        const picture=await draw(recap,selected);if(!valid())throw Error('The account changed.');if(!usageRecorded&&typeof FeatureUsage!=='undefined'){usageRecorded=true;void FeatureUsage.event('share_picture',owner);}
+        const status=hasData&&data.from_cache?'Using the last data loaded for this period.':'';
+        return{...picture,filename:`kinetta-${data.start}.png`,values:{...values,...selected},canShare:hasData&&hasSections,status,note:privacy(selected),streakEligible:data.streak_weeks>=2};
+      },
+      onBuildStart:()=>{item.hideRetry?.();item.streakEligible=null;},onBuildError:()=>item.showRetry?.(),
+      onBuilt:(result,{controls})=>{item.streakEligible=result.streakEligible;if(result.streakEligible===false){const streak=$('[data-recap-option=streak]',controls);streak?.setAttribute('aria-disabled','true');}else $('[data-recap-option=streak]',controls)?.removeAttribute('aria-disabled');},
+      afterShare:()=>onShared?.(latestRecap),afterSave:()=>onShared?.(latestRecap)};
+    void loadShareArt().then(()=>{if(valid())ShareSheet.open({items:[item],title:'Share progress'});}).catch(error=>{if(valid())toast(error.message||'Picture sharing could not load.');});
   }
     return{open,draw};
   }
