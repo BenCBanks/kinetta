@@ -2161,6 +2161,33 @@ class GroupChallengeAPI(unittest.TestCase):
         self.assertFalse(any(item['kind']=='group_challenge' for item in self.clients[3].get('/api/notifications').json()['items']),
                          'leaving the group hides its challenge notice')
 
+    def test_challenge_notice_hides_when_creator_becomes_ineligible(self):
+        q=self.create();link=f"/groups/{self.gid}/challenges/{q['id']}"
+        visible=lambda: any(item['link']==link for item in self.clients[0].get('/api/notifications').json()['items'])
+        self.assertTrue(visible())
+        for column,value,restore in (
+            ('suspended_at',self.now,None),('needs_email_confirm',True,False)):
+            with self.subTest(creator_state=column):
+                with db.connect() as c:c.execute(sql.SQL('UPDATE users SET {}=%s WHERE id=%s').format(sql.Identifier(column)),(value,self.ids[1]))
+                self.assertFalse(visible(),f"an ineligible creator's challenge title is hidden ({column})")
+                with db.connect() as c:c.execute(sql.SQL('UPDATE users SET {}=%s WHERE id=%s').format(sql.Identifier(column)),(restore,self.ids[1]))
+                self.assertTrue(visible())
+        with db.connect() as c:c.execute("UPDATE group_members SET status='left' WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[1]))
+        self.assertFalse(visible(),'a creator who left the group cannot keep the challenge title visible')
+        with db.connect() as c:c.execute("UPDATE group_members SET status='active' WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[1]))
+        self.assertTrue(visible())
+        with db.connect() as c:c.execute('INSERT INTO blocks(user_id,blocked) VALUES(%s,%s)',(self.ids[0],self.ids[1]))
+        self.assertFalse(visible(),'a new block hides the creator and challenge title')
+
+    def test_muting_group_removes_existing_challenge_notice(self):
+        q=self.create();link=f"/groups/{self.gid}/challenges/{q['id']}"
+        self.assertTrue(any(item['link']==link for item in self.clients[2].get('/api/notifications').json()['items']))
+        muted=self.clients[2].post('/api/groups/'+self.gid+'/notifications',json={'muted':True})
+        self.assertEqual(muted.status_code,200,muted.text)
+        with db.connect() as c:
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM notifications WHERE user_id=%s AND group_id=%s AND kind='group_challenge'",(self.ids[2],self.gid)).fetchone()['n'],0)
+        self.assertFalse(any(item['link']==link for item in self.clients[2].get('/api/notifications').json()['items']))
+
     def test_new_challenge_keeps_legacy_and_seeded_off_without_changing_existing_choices(self):
         existing=self.create(id=str(uuid.uuid4()))
         seed=next(q for q in self.clients[0].get(self.root).json() if q['legacy_goal'])

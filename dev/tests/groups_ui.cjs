@@ -42,9 +42,9 @@ const fixtureGroups=[empty,two,three,detailGroup,escapedTrainingGroup,full,longG
 function challengeFixture(g){return{id:g.id,group_id:g.id,legacy_goal:true,title:g.title,metric:g.goal_type,target:g.goal_target,unit:g.goal_unit,sports:g.goal_sports,start_date:g.goal_start_date,end_date:g.event_date,time_zone:g.time_zone,note:g.note,training_for:g.training_for,ended_at:null,can_manage:g.is_organizer,share_total:g.sharing_level==='total_shared',total:g.total,your_total:g.your_total,members:g.members.map(m=>({...m,shares_total:m.value!==undefined}))};}
 const groupExpectedAmount=g=>`${g.total??g.your_total} mi`;
 const challengeUrl=id=>groupUrl(id)+'/challenges/'+id;
-async function openChallenge(page,id){await page.goto(base+challengeUrl(id));await page.locator('[data-challenge-sharing]').waitFor();}
+async function openChallenge(page,id){await page.goto(base+challengeUrl(id));await page.locator('[data-challenge-sharing], .group-share-unavailable').first().waitFor();}
 async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
- if(!shots||(challengeShotsOnly&&!/^group-challenge-(detail|own-total)-/.test(name)))return;await settle(page);fs.mkdirSync(shots,{recursive:true});const file=path.join(shots,name+'.png');
+ if(!shots||(challengeShotsOnly&&!/^group-challenge-(detail|own-total|sharing-unavailable)-/.test(name)))return;await settle(page);fs.mkdirSync(shots,{recursive:true});const file=path.join(shots,name+'.png');
  if(hideChrome)await page.evaluate(()=>document.querySelectorAll('.group-top,nav.tabs').forEach(node=>{node.dataset.captureVisibility=node.style.visibility;node.style.visibility='hidden';}));
  try{if(selector)await page.locator(selector).screenshot({path:file});else await page.screenshot({path:file,fullPage});}
  finally{if(hideChrome)await page.evaluate(()=>document.querySelectorAll('[data-capture-visibility]').forEach(node=>{node.style.visibility=node.dataset.captureVisibility;delete node.dataset.captureVisibility;}));}
@@ -54,7 +54,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
  async function open(theme,width=390,stripState='none',groupListState='none',holdGroupList=GROUP_LOADING_ONLY,height=844){
   const context=await browser.newContext({viewport:{width,height},colorScheme:theme,serviceWorkers:'block',isMobile:true,hasTouch:true,timezoneId:GROUP_UPDATE_CLOCK.timezone});contexts.push(context);
   const login=await context.request.post(base+'/api/login',{headers:{Origin:base},data:{login:'alex',password:'blue kettle morning run'}});assert.equal(login.status(),200,'isolated demo account login');
-    const postedGroups=[],linkJoinPosts=[],friendJoinPosts=[],friendDeclines=[],postedUpdates=[],groupPreferences=[],stripPosts=[],groupDateChanges=[],planSaves=[],groupList=groupListState==='list'?[{...ongoingGroup,title:'Fictional trail club'}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000015',title:'Morning miles group',event_date:'2026-12-31',weeks_to_event:8,event_state:'upcoming',training_for:'Marathon',total:214}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000016',title:'Weekend movement'}]:groupListState==='ongoing'?[ongoingGroup]:[],updateCheers=[{login:'fictional_member',name:'Fictional member',photo:false,kind:'clap'}];let updateReactionPeopleReads=0,stripData={...stripFixtures[stripState]},updatesState={...updatesGroup,monday_recap_enabled:false,monday_recap:null,updates:updatesGroup.updates.map(row=>({...row}))},ongoingState={...ongoingGroup,updates:ongoingGroup.updates.map(row=>({...row}))};
+    const postedGroups=[],linkJoinPosts=[],friendJoinPosts=[],friendDeclines=[],postedUpdates=[],groupPreferences=[],stripPosts=[],groupDateChanges=[],planSaves=[],groupList=groupListState==='list'?[{...ongoingGroup,title:'Fictional trail club'}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000015',title:'Morning miles group',event_date:'2026-12-31',weeks_to_event:8,event_state:'upcoming',training_for:'Marathon',total:214}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000016',title:'Weekend movement'}]:groupListState==='ongoing'?[ongoingGroup]:[],updateCheers=[{login:'fictional_member',name:'Fictional member',photo:false,kind:'clap'}];let updateReactionPeopleReads=0,challengeSharingUnavailable=false,stripData={...stripFixtures[stripState]},updatesState={...updatesGroup,monday_recap_enabled:false,monday_recap:null,updates:updatesGroup.updates.map(row=>({...row}))},ongoingState={...ongoingGroup,updates:ongoingGroup.updates.map(row=>({...row}))};
   let releaseGroupList,markGroupListStarted,markGroupListLoaded;const groupListGate=new Promise(resolve=>releaseGroupList=resolve),groupListStarted=new Promise(resolve=>markGroupListStarted=resolve),groupListLoaded=new Promise(resolve=>markGroupListLoaded=resolve);
   await context.route('**/api/**',async route=>{
 
@@ -76,7 +76,8 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    if(challengeMatch){const [,gid,qid,action]=challengeMatch,g=gid===idOngoing?ongoingState:fixtureGroups.find(g=>g.id===gid);if(!g)return route.fulfill({status:404,json:{detail:'Unavailable'}});
     if(method==='PUT'){const b=req.postDataJSON();groupDateChanges.push({event_date:b.event_date});Object.assign(g,{event_date:b.event_date,goal_start_date:b.goal_start_date,goal_type:b.goal_type,goal_target:b.goal_target,goal_unit:b.goal_unit,goal_sports:b.goal_sports,event_state:b.event_date?'upcoming':'ongoing'});}
     if(action==='sharing')g.sharing_level=req.postDataJSON().share_total?'total_shared':'just_in';
-    return route.fulfill({json:qid?challengeFixture(g):[challengeFixture(g)]});
+    const challenge=challengeFixture(g);if(qid===idDetail&&challengeSharingUnavailable)delete challenge.share_total;
+    return route.fulfill({json:qid?challenge:[challenge]});
    }
    if(p===`/api/groups/${idEmpty}`&&method==='GET')return route.fulfill({json:empty});
    if(p===`/api/groups/${idTwo}`&&method==='GET')return route.fulfill({json:two});
@@ -112,7 +113,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
   });
   const page=await context.newPage(),errors=[];await page.clock.setFixedTime(GROUP_UPDATE_NOW);page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='16px'));
-  return{context,page,errors,postedGroups,linkJoinPosts,friendJoinPosts,friendDeclines,postedUpdates,groupPreferences,stripPosts,stripState:()=>stripData,updatesState:()=>updatesState,updateReactionPeopleReads:()=>updateReactionPeopleReads,groupDateChanges,ongoingState:()=>ongoingState,planSaves,groupListStarted,groupListLoaded,releaseGroupList};
+  return{context,page,errors,postedGroups,linkJoinPosts,friendJoinPosts,friendDeclines,postedUpdates,groupPreferences,stripPosts,stripState:()=>stripData,updatesState:()=>updatesState,updateReactionPeopleReads:()=>updateReactionPeopleReads,groupDateChanges,ongoingState:()=>ongoingState,planSaves,groupListStarted,groupListLoaded,releaseGroupList,setChallengeSharingUnavailable:value=>{challengeSharingUnavailable=value;}};
  }
  async function checkGroupLoading(theme,captureName=`group-loading-390-${theme}`){
   const {context,page,errors,groupListStarted,groupListLoaded,releaseGroupList}=await open(theme,390,'none','none',true);
@@ -311,12 +312,13 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
   }
   if(GROUP_DETAIL_ONLY){
    for(const theme of ['light','dark'])for(const width of [390,330]){
-    const {context,page,errors}=await open(theme,width);await page.goto(base+groupUrl(idDetail));await page.locator('#group-members').waitFor();
+    const {context,page,errors,setChallengeSharingUnavailable}=await open(theme,width);await page.goto(base+groupUrl(idDetail));await page.locator('#group-members').waitFor();
     assert.equal(await page.locator('.group-member').count(),3);assert(await page.locator('#group-panel-updates').isVisible());assert(await page.locator('#group-header-invite').isVisible(),'Invite is visible to members');assert(await page.locator('[data-group-add-challenge]').isVisible(),'every member can add');assert.equal(await page.locator('.group-member-value').count(),0,'the people page does not repeat challenge totals');
     await capture(page,`group-detail-members-${width}-${theme}`,null,{fullPage:false});await openChallenge(page,idDetail);
     assert.equal(await page.locator('.group-training-for').innerText(),'Training for Alpine weekend');assert.equal(await page.locator('.group-challenge-progress strong').innerText(),'214 / 600 mi together');assert.match(await page.locator('.group-challenge-summary').innerText(),/Run, Ride/);assert.equal(await page.locator('.group-member-total-only').first().innerText(),'Not shared');assert.equal(await page.locator('.group-share-copy small').innerText(),'Activity sharing off');assert.equal(await page.locator('.group-weekly-target,.group-goal,.group-goal-plan-link,.group-challenge-parent').count(),0,'challenge detail keeps its core summary compact without duplicated legacy goal panels');await capture(page,`group-challenge-detail-${width}-${theme}`,null,{fullPage:false});
     assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));assert.deepEqual(errors,[]);
-    await openChallenge(page,idLongOwnGoal);assert.equal(await page.locator('.group-challenge-progress strong').innerText(),'You: 214 / 600 sessions per scheduled strength training block','missing aggregate uses the viewer total without claiming it is a group total');assert.equal(await page.locator('.group-share-copy small').count(),0);await capture(page,`group-challenge-own-total-${width}-${theme}`,null,{fullPage:false});assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
+    await openChallenge(page,idLongOwnGoal);assert.equal(await page.locator('.group-challenge-progress strong').innerText(),'You: 214 / 600 sessions per scheduled strength training block','missing aggregate uses the viewer total without claiming it is a group total');assert.equal(await page.locator('.group-share-copy small').count(),0);await capture(page,`group-challenge-own-total-${width}-${theme}`,null,{fullPage:false});
+    setChallengeSharingUnavailable(true);await openChallenge(page,idDetail);assert.equal(await page.locator('.group-share-unavailable span').innerText(),'Sharing unavailable');assert(await page.locator('[data-sharing-retry]').isVisible());assert.equal(await page.locator('[data-challenge-sharing]').count(),0);await capture(page,`group-challenge-sharing-unavailable-${width}-${theme}`,null,{fullPage:false});setChallengeSharingUnavailable(false);await page.locator('[data-sharing-retry]').click();await page.locator('[data-challenge-sharing]').waitFor();assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
    }console.log('People-first detail and legacy challenge390/330 light/dark PASS');return;
   }
   if(GROUP_UPDATES_ONLY){await groupUpdatesJourney();return;}

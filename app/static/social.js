@@ -1605,7 +1605,7 @@ function groupChallengePage(el,group,q){
   const confirmation=SocialData.confirmSetting(el,{path,mask:()=>[$('[data-challenge-sharing]',el)?.closest('label'),$('.group-roster',el),$('.group-challenge-progress',el)],paint:fresh=>{
     if(typeof fresh?.share_total!=='boolean')throw Error('Sharing unavailable');invalidate('/api/groups');groupChallengePage(el,group,fresh);
   }});
-  $('[data-challenge-sharing]',el).onchange=event=>confirmation.save(path+'/sharing',json('POST',{share_total:event.currentTarget.checked}));
+  const sharingControl=$('[data-challenge-sharing]',el);if(sharingControl)sharingControl.onchange=event=>confirmation.save(path+'/sharing',json('POST',{share_total:event.currentTarget.checked}));
   $('[data-challenge-options]',el)?.addEventListener('click',()=>groupActionSheet('Challenge options','<button type="button" class="row-link" data-challenge-edit>Edit challenge</button><button type="button" class="row-link danger" data-challenge-end>End challenge</button>',(body,close)=>{
     $('[data-challenge-edit]',body).onclick=()=>{close();groupChallengeEditor(group,q,reload);};
     $('[data-challenge-end]',body).onclick=()=>{close();groupConfirm('End challenge?','The final totals will be kept. The group stays open.',async()=>{try{await api(path+'/end',json('POST',{}));await reload();}catch(error){toast(error.message);}});};

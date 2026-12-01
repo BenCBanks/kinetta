@@ -964,7 +964,7 @@ def set_group_notification_mute(group_id: str, body: GroupNotificationPreference
         c.execute('UPDATE group_members SET notifications_muted=%s WHERE group_id=%s AND user_id=%s',
                   (body.muted, group['id'], user['id']))
         if body.muted:
-            c.execute("DELETE FROM notifications WHERE user_id=%s AND group_id=%s AND kind IN ('group_update','group_cheer')",
+            c.execute("DELETE FROM notifications WHERE user_id=%s AND group_id=%s AND kind IN ('group_update','group_cheer','group_challenge')",
                       (user['id'], group['id']))
     return {'muted': body.muted}
 

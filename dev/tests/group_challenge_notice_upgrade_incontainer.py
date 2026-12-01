@@ -15,7 +15,8 @@ class GroupChallengeNoticeUpgrade(unittest.TestCase):
         name='zz_test_group_notice_upgrade_'+uuid.uuid4().hex[:8]
         admin=db._conninfo('postgres',db.secret('POSTGRES_PASSWORD'))
         migrations=db.MIGRATIONS
-        migration=next(i for i,m in enumerate(migrations) if '# 136: challenge-created notices' in m)
+        migration=len(migrations)-1
+        self.assertTrue(migrations[migration].strip().startswith('ALTER TABLE notifications ADD COLUMN group_challenge_id uuid'))
         with psycopg.connect(admin,autocommit=True) as c:
             c.execute(sql.SQL('CREATE DATABASE {} OWNER fit_app').format(sql.Identifier(name)))
         try:
