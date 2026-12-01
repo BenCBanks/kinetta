@@ -17,7 +17,12 @@ class GroupChallengeNoticeUpgrade(unittest.TestCase):
         migrations=db.MIGRATIONS
         migration=len(migrations)-1
         self.assertTrue(migrations[migration].strip().startswith('ALTER TABLE notifications ADD COLUMN group_challenge_id uuid'))
+        created_readers_role=False
         with psycopg.connect(admin,autocommit=True) as c:
+            if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='fit_readers'").fetchone():
+                c.execute('CREATE ROLE fit_readers NOLOGIN')
+                c.execute('GRANT fit_readers TO fit_app WITH ADMIN OPTION')
+                created_readers_role=True
             c.execute(sql.SQL('CREATE DATABASE {} OWNER fit_app').format(sql.Identifier(name)))
         try:
             with psycopg.connect(make_conninfo(admin,dbname=name),autocommit=True) as c:
@@ -50,6 +55,7 @@ class GroupChallengeNoticeUpgrade(unittest.TestCase):
         finally:
             with psycopg.connect(admin,autocommit=True) as c:
                 c.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)))
+                if created_readers_role:c.execute('DROP ROLE fit_readers')
 
 
 unittest.main()
