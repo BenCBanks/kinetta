@@ -65,9 +65,7 @@ case "$1" in
     node dev/tests/first_run_welcome_ui.cjs
     node dev/tests/welcome_polish_ui.cjs
     node dev/tests/community_ui.cjs
-    KINETTA_GROUPS_UPDATES_ONLY=1 node dev/tests/groups_ui.cjs
-    KINETTA_GROUP_CHALLENGE_CREATE_ONLY=1 node dev/tests/groups_ui.cjs
-    UI_BROWSER=webkit KINETTA_GROUP_CHALLENGE_CREATE_ONLY=1 node dev/tests/groups_ui.cjs
+    UI_BROWSER=both KINETTA_GROUPS_UPDATES_ONLY=1 KINETTA_GROUP_CHALLENGE_CREATE_ONLY=1 node dev/tests/groups_ui.cjs
     node dev/tests/progress_ui.cjs
     ;;
   5)
