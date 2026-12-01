@@ -71,21 +71,27 @@ def run():
     group='12345678-1234-4abc-8def-1234567890ab'
     notify_tree=ast.parse(Path('app/notify.py').read_text())
     words_fn=next(node for node in notify_tree.body if isinstance(node,ast.FunctionDef) and node.name=='_words')
-    templates={ast.unparse(node.value.elts[1]) for node in ast.walk(words_fn)
+    def route_template(node):
+        if isinstance(node,ast.Constant) and isinstance(node.value,str):return node.value
+        if isinstance(node,ast.FormattedValue):return '{}'
+        if isinstance(node,ast.JoinedStr):return ''.join(route_template(part) for part in node.values)
+        if isinstance(node,ast.BinOp) and isinstance(node.op,ast.Add):return route_template(node.left)+route_template(node.right)
+        return '{}'
+    templates={route_template(node.value.elts[1]) for node in ast.walk(words_fn)
                if isinstance(node,ast.Return) and isinstance(node.value,ast.Tuple) and len(node.value.elts)==2}
     examples={
-        "'/track'": ['/track'],
-        "f'/notifications?{query}={period}'": ['/notifications?summary=2026-11','/notifications?year=2026'],
-        "'/me/people'": ['/me/people'],
-        "'/me/milestones'": ['/me/milestones'],
-        "'/me/challenges/' + r['challenge_code']": ['/me/challenges/fictional-challenge'],
-        "f'/groups/{r['group_id']}'": [f'/groups/{group}'],
-        "f'/groups/invites/{r['group_friend_invite_id']}'": ['/groups/invites/23'],
-        "f'/activity/{r['activity_id']}?edit=1'": ['/activity/42?edit=1'],
-        "'/me/friends'": ['/me/friends'],
-        "'/activity'": ['/activity'],
-        "f'/activity/{r['activity_id']}'": ['/activity/42'],
-        "f'/food/cook/{r['dish_id']}'": ['/food/cook/23'],
+        '/track': ['/track'],
+        '/notifications?{}={}': ['/notifications?summary=2026-11','/notifications?year=2026'],
+        '/me/people': ['/me/people'],
+        '/me/milestones': ['/me/milestones'],
+        '/me/challenges/{}': ['/me/challenges/fictional-challenge'],
+        '/groups/{}': [f'/groups/{group}'],
+        '/groups/invites/{}': ['/groups/invites/23'],
+        '/activity/{}?edit=1': ['/activity/42?edit=1'],
+        '/me/friends': ['/me/friends'],
+        '/activity': ['/activity'],
+        '/activity/{}': ['/activity/42'],
+        '/food/cook/{}': ['/food/cook/23'],
     }
     assert templates==set(examples),f'notify._words link templates changed; update and review the native allowlist: {templates ^ set(examples)}'
     for links in examples.values():
