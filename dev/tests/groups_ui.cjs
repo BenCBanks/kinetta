@@ -265,7 +265,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    const {context,page,errors,postedUpdates,updatesState}=await open('light');await page.clock.setFixedTime(GROUP_UPDATE_NOW);await page.goto(base+groupUrl(idUpdates));await page.locator('[data-group-conversation]').click();await page.locator('.group-thread-list').waitFor();
    await page.locator('#group-thread-text').fill(newUpdateText);await page.locator('.group-thread-form button[type=submit]').click();await page.locator('[data-group-update="7003"]').waitFor();
    assert.equal(postedUpdates[0].text,newUpdateText);assert.equal(updatesState().updates[0].created,GROUP_UPDATE_NOW.toISOString(),'the new update returns the shared fixture instant');assert.equal(await page.locator('[data-group-update="7003"] p').innerText(),newUpdateText);
-   const expectedTime=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:GROUP_UPDATE_CLOCK.timezone}).format(GROUP_UPDATE_NOW);
+   const expectedTime=new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:GROUP_UPDATE_CLOCK.timezone}).format(GROUP_UPDATE_NOW);
    assert.equal(await page.locator('[data-group-update="7003"] .group-update-meta time').innerText(),expectedTime,'the update timestamp uses the shared fixture instant and timezone');assert.deepEqual(errors,[]);
    await context.close();contexts.splice(contexts.indexOf(context),1);console.log('Group update fixed-clock Today label and post PASS');return;
   }
