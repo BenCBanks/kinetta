@@ -577,25 +577,23 @@ function wireHomeChallengeLink(el){
   const link=el?.querySelector?.('[data-home-challenges]');
   link?.addEventListener('click',event=>{if(event.defaultPrevented||event.metaKey||event.ctrlKey||event.button>0)return;if(typeof Discovery!=='undefined')Discovery.visit('activity','challenges');});
 }
-function groupListMarkup(groups,home=false){
-  return groups.length?`<div class="card list group-list-card">${groups.map(group=>`<a class="row-link group-list-row" href="/groups/${encodeURIComponent(group.id)}"><span class="ri">${svg('people')}</span><span class="grow"><b>${esc(group.title)}</b><small>${esc(groupListSubtitle(group))}</small></span>${svg('chev')}</a>`).join('')}</div>`:home?`<div class="group-empty"><p>Train together and see each other’s progress.</p><button type="button" class="primary" id="group-empty-create">Create a group</button></div>`:`<div class="group-empty"><p>Train together and cheer each other on.</p><button type="button" class="primary" id="group-empty-create">Create a group</button></div>`;
+function groupListMarkup(groups){
+  return groups.length?`<div class="card list group-list-card">${groups.map(group=>`<a class="row-link group-list-row" href="/groups/${encodeURIComponent(group.id)}"><span class="ri" aria-hidden="true">${svg('people')}</span><span class="grow"><b>${esc(group.title)}</b><small>${esc(groupListSubtitle(group))}</small></span>${svg('chev')}</a>`).join('')}</div>`:'<p class="group-empty-copy">No groups yet.</p>';
 }
 function groupListSubtitle(group){
   return `${group.member_count} ${group.member_count===1?'member':'members'}`;
 }
 async function homeGroups(el) {
   const owner=readOwner(),live=()=>el.isConnected&&owner===readOwner();
-  el.innerHTML=`<div id="feed-top">${actTop(true,true)}</div>${homeViewSwitch('groups')}<section class="home-groups"><div class="home-groups-heading" hidden><button type="button" class="linkbtn" id="home-group-new">Create</button></div><div id="home-group-list"><div class="card empty">Loading your groups…</div></div></section>`;
+  el.innerHTML=`<div id="feed-top">${actTop(true,true)}</div>${homeViewSwitch('groups')}<section class="home-groups"><div class="home-groups-heading"><button type="button" class="linkbtn" id="home-group-new">+ Create group</button></div><div id="home-group-list"><div class="card empty" role="status">Loading your groups…</div></div></section>`;
   if(typeof homeKitEntry==='function')homeKitEntry(el);
   wireHomeChallengeLink(el);
   const create=()=>groupCreateSheet(group=>{invalidate('/api/groups');go('/groups/'+encodeURIComponent(group.id));groupInviteSheet(group,group.invite_url);});
   $('#home-group-new',el).onclick=create;
   try{
     const groups=await api('/api/groups');if(!live())return;
-    $('.home-groups-heading',el).hidden=!groups.length;
     const host=$('#home-group-list',el);
-    host.innerHTML=groupListMarkup(groups,true);
-    $('#group-empty-create',host)?.addEventListener('click',create);
+    host.innerHTML=groupListMarkup(groups);
   }catch(error){if(live()){$('.home-groups-heading',el).hidden=false;$('#home-group-list',el).innerHTML=`<div class="card empty">${esc(loadErrorCopy(error))}<button type="button" class="ghost" id="group-retry">Retry</button></div>`;$('#group-retry',el)?.addEventListener('click',()=>go('/activity?view=groups',{replace:true}));}}
 }
 // An empty Home feed always offers a next step (#762): record or import a workout, or find friends to follow.
@@ -1320,6 +1318,31 @@ function groupDate(value,zone){
 }
 function groupNumber(value){return Number(value||0).toLocaleString(undefined,{maximumFractionDigits:1});}
 function groupAmount(value,unit){return `${groupNumber(value)} ${unit}`;}
+function groupRowDate(value,year=false){
+  const [y,m,d]=value.split('-').map(Number),date=new Date(Date.UTC(y,m-1,d,12));
+  const parts=new Intl.DateTimeFormat(undefined,{timeZone:'UTC',month:'short',day:'numeric',...(year?{year:'numeric'}:{})}).formatToParts(date),part=type=>parts.find(value=>value.type===type)?.value;
+  return `${part('day')} ${part('month')}${year?` ${part('year')}`:''}`;
+}
+function groupChallengeEnded(q,today){return !!q.ended_at||!!(q.end_date&&q.end_date<today);}
+function groupChallengePeriod(q,today){
+  if(groupChallengeEnded(q,today))return `Ended ${groupRowDate(q.end_date||today)}`;
+  const start=q.start_date,end=q.end_date;
+  if(start&&start>today)return `Starts ${groupRowDate(start)}${end?` · Ends ${groupRowDate(end)}`:''}`;
+  if(!end)return `Since ${groupRowDate(start||today)}`;
+  const [sy,sm,sd]=start.split('-').map(Number),[ey,em,ed]=end.split('-').map(Number);
+  if(sy===ey&&sm===em)return `${sd}–${ed} ${groupRowDate(end).replace(/^\d+\s*/,'')}`;
+  return `${groupRowDate(start)}–${groupRowDate(end,sy!==ey)}`;
+}
+function groupChallengeSports(q){
+  const sports=Array.isArray(q.sports)?q.sports:[],all=['run','ride','walk','hike','swim','row','ski','workout','other'];
+  if(all.every(sport=>sports.includes(sport)))return 'All sports';
+  if(sports.length===1)return SPORT_NAMES[sports[0]]||sports[0];
+  return `${sports.length} sports`;
+}
+function groupToday(zone){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),part=type=>parts.find(value=>value.type===type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
 function groupTimeZoneLabel(zone){
   if(zone==='UTC'||zone==='Etc/UTC')return 'UTC';
   try{const name=new Intl.DateTimeFormat('en-US',{timeZone:zone,timeZoneName:'longGeneric'}).formatToParts(new Date()).find(part=>part.type==='timeZoneName')?.value;if(name&&!/^GMT[+-]/.test(name))return name.replace(/\bTime\b/g,'time');}catch{}
@@ -1432,16 +1455,16 @@ function groupEventDateSheet(group,reload){
 
 route(/^\/me\/groups$/, 'me', async el=>{
   const createRequested=new URLSearchParams(location.search).get('create')==='1';
-  el.classList.add('groups-page');el.innerHTML=`<div class="top">${backBtn('Friends')}<h1>Groups</h1><button type="button" class="linkbtn" id="group-new">Create</button></div><div id="group-list"><div class="card group-list-card group-list-loading" role="status" aria-busy="true"><span class="vh">Loading your groups…</span>${[0,1].map(()=>'<div class="group-loading-row" aria-hidden="true"><span class="sk group-loading-glyph"></span><span class="group-loading-copy"><span class="sk group-loading-title"></span><span class="sk group-loading-summary"></span></span><span class="sk group-loading-value"></span></div>').join('')}</div></div>`;wireBack(el,'/me/friends');
+  el.classList.add('groups-page');el.innerHTML=`<div class="top">${backBtn('Friends')}<h1>Groups</h1></div><button type="button" class="linkbtn group-list-create" id="group-new">+ Create group</button><div id="group-list"><div class="card group-list-card group-list-loading" role="status" aria-busy="true"><span class="vh">Loading your groups…</span>${[0,1].map(()=>'<div class="group-loading-row" aria-hidden="true"><span class="sk group-loading-glyph"></span><span class="group-loading-copy"><span class="sk group-loading-title"></span><span class="sk group-loading-summary"></span></span></div>').join('')}</div></div>`;wireBack(el,'/me/friends');
   const live=()=>el.isConnected,create=()=>groupCreateSheet(group=>{invalidate('/api/groups');go('/groups/'+encodeURIComponent(group.id));groupInviteSheet(group,group.invite_url);});
   $('#group-new',el).onclick=create;
   if(createRequested){const address=new URL(location.href);address.searchParams.delete('create');replacePageAddress(el,address.pathname+address.search+address.hash);create();}
-  try{const groups=await api('/api/groups');if(!live())return;$('#group-new',el).hidden=!groups.length;$('#group-list',el).innerHTML=groupListMarkup(groups);
-    $('#group-empty-create',el)?.addEventListener('click',create);
+  try{const groups=await api('/api/groups');if(!live())return;$('#group-list',el).innerHTML=groupListMarkup(groups);
   }catch(error){if(live())$('#group-list',el).innerHTML=`<div class="card empty">${esc(error.message)}<button type="button" class="ghost" id="group-retry">Retry</button></div>`;$('#group-retry',el)?.addEventListener('click',()=>go('/me/groups',{replace:true}));}
 });
+function groupMemberAvatar(username,photo){return avatar({login:username,name:username,photo},'group-member-avatar');}
 function groupRoster(group,expanded){
-  const members=expanded?group.members:group.members.slice(0,10),rows=members.map(member=>{const viewer=member.username?.toLowerCase()===App.me?.login?.toLowerCase(),notShared=viewer?group.sharing_level==='just_in':member.sharing_total_only===true,amount=member.value!==undefined?`<span class="group-member-value">${esc(groupAmount(member.value,group.goal_unit))}</span>`:notShared?'<span class="group-member-total-only" data-type="secondary">Not shared</span>':'';return `<div class="group-member${viewer?' is-viewer':''}" role="listitem">${avatar({login:member.username,name:member.username,photo:member.photo},'group-member-avatar')}<span class="group-member-name"><b>${esc(member.username?'@'+member.username:'Member')}</b>${viewer?'<small>You</small>':''}</span>${amount}</div>`;}).join('');
+  const members=expanded?group.members:group.members.slice(0,10),rows=members.map(member=>{const viewer=member.username?.toLowerCase()===App.me?.login?.toLowerCase(),notShared=viewer?group.sharing_level==='just_in':member.sharing_total_only===true,amount=member.value!==undefined?`<span class="group-member-value">${esc(groupAmount(member.value,group.goal_unit))}</span>`:notShared?'<span class="group-member-total-only" data-type="secondary">Not shared</span>':'';return `<div class="group-member${viewer?' is-viewer':''}" role="listitem">${groupMemberAvatar(member.username,member.photo)}<span class="group-member-name"><b>${esc(member.username?'@'+member.username:'Member')}</b>${viewer?'<small>You</small>':''}</span>${amount}</div>`;}).join('');
   return `${rows}${!expanded&&group.member_count>10?`<button type="button" class="group-more linkbtn" data-group-more>+ ${group.member_count-10} more</button>`:''}`;
 }
 function groupReactionCheers(groupId,updateId=null,removeMine=null){
@@ -1489,9 +1512,55 @@ function groupRecapCard(group){
   return `<section class="group-recap card" data-group-recap><div class="group-recap-head"><h2>${esc(groupDate(recap.event_date,group.time_zone))}</h2><button type="button" class="linkbtn" data-group-recap-share>Share</button></div><strong>${esc(value)}</strong><p class="group-recap-label">People who took part</p>${recap.participants.length?`<p class="group-recap-names">${recap.participants.map(name=>'@'+esc(name)).join(' · ')}</p>`:'<p class="group-recap-names">No one chose to appear by name.</p>'}</section>`;
 }
 function groupUpdateMarkup(group,update){
-  const controls=update.can_delete||update.can_report?`<button type="button" class="icon-btn group-update-options" data-update-options="${update.id}" aria-label="Comment options from @${esc(update.username)}">${svg('more')}</button>`:'';
-  const author={login:update.username,name:update.name||update.username,photo:update.photo},badge=achievementBadgeMarkup(update.badge,'group-update-badge');
-  return `<article class="group-update" data-group-update="${update.id}"><div class="post-hd group-update-head"><span class="post-av" aria-hidden="true">${avatar(author)}</span><div class="ph-txt"><b>@${esc(update.username)}</b><small>${esc(when(update.created))}</small></div>${controls}</div>${badge}<p>${esc(update.text)}</p>${reactionButtons(null,update,false,true,null,{id:group.id,updateId:update.id})}</article>`;
+  const controls=update.can_delete||update.can_report?`<button type="button" class="group-update-options" data-update-options="${update.id}" aria-label="Comment options from @${esc(update.username)}">${svg('more')}</button>`:'';
+  const badge=achievementBadgeMarkup(update.badge,'group-update-badge'),reactions=reactionButtons(null,update,false,true,null,{id:group.id,updateId:update.id});
+  return `<article class="group-update" data-group-update="${update.id}" role="listitem"><div class="group-update-avatar">${groupMemberAvatar(update.username,update.photo)}</div><div class="group-update-content"><div class="group-update-meta"><b>@${esc(update.username)}</b>${groupUpdateTimestamp(update.created)}${controls}</div><p>${esc(update.text)}</p>${badge}<div class="group-update-actions">${reactions}</div></div></article>`;
+}
+function groupUpdateTimestamp(iso){
+  const date=new Date(iso);if(!Number.isFinite(date.getTime()))return '';
+  const now=new Date(),dayKey=value=>`${value.getFullYear()}-${value.getMonth()}-${value.getDate()}`,parts=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date),part=type=>parts.find(value=>value.type===type)?.value;
+  const time=`${part('hour')}:${part('minute')}`,localParts=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).formatToParts(date),day=localParts.find(value=>value.type==='day')?.value,month=localParts.find(value=>value.type==='month')?.value,label=dayKey(date)===dayKey(now)?time:`${day} ${month}, ${time}`;
+  return `<time datetime="${esc(iso)}" aria-label="${esc(date.toLocaleString(undefined,{dateStyle:'full',timeStyle:'short'}))}">${esc(label)}</time>`;
+}
+const groupCommentDrafts=new Map();
+function groupConversationMarkup(group){
+  const known=Array.isArray(group.updates),updates=known?group.updates:[],latest=updates[0],label=latest?`@${latest.username} · ${groupUpdateTimeLabel(latest.created)}`:known?'No comments yet.':'Loading…';
+  const preview=latest?`<span class="group-conversation-preview">${esc(latest.text)}</span>`:'';
+  const icon=latest?groupMemberAvatar(latest.username,latest.photo):`<span class="group-conversation-icon" aria-hidden="true">${svg('comment')}</span>`;
+  return `${icon}<span class="group-conversation-copy"><b>Conversation</b><small>${esc(label)}</small>${preview}</span>${svg('chev')}`;
+}
+function groupUpdateTimeLabel(iso){
+  const date=new Date(iso);if(!Number.isFinite(date.getTime()))return '';
+  const now=new Date(),same=date.getFullYear()===now.getFullYear()&&date.getMonth()===now.getMonth()&&date.getDate()===now.getDate(),parts=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'}).formatToParts(date),day=parts.find(value=>value.type==='day')?.value,month=parts.find(value=>value.type==='month')?.value,time=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+  return same?time:`${day} ${month}, ${time}`;
+}
+function openGroupConversation(group,el,trigger){
+  const account=readOwner(),key=JSON.stringify([Native.base||location.origin,App.me?.id||null,group.id]),base='/api/groups/'+encodeURIComponent(group.id),cached=Array.isArray(group.updates),savedDraft=groupCommentDrafts.get(key)||{text:'',client_id:null};
+  const rows=()=>Array.isArray(group.updates)?group.updates:[];
+  const html=`<div class="group-conversation-sheet"><div class="group-thread-list" role="list" aria-label="Conversation" aria-busy="${!cached}"></div><p class="group-thread-status small muted" role="status" aria-live="polite"></p>${group.closed?'':'<form class="group-thread-form"><label class="vh" for="group-thread-text">Add a comment</label><div class="group-thread-compose">'+groupMemberAvatar(App.me?.login,App.me?.photo)+'<textarea id="group-thread-text" name="text" maxlength="200" rows="1" placeholder="Add a comment…" required></textarea><button type="submit" class="c-send" aria-label="Post comment" disabled>Post</button></div></form>'}</div>`;
+  trigger?.focus({preventScroll:true});
+  sheet('Conversation',html,(body,close)=>{
+    const panel=$('.group-conversation-sheet',body),list=$('.group-thread-list',panel),status=$('.group-thread-status',panel),form=$('.group-thread-form',panel),field=form?.elements.text,send=form?.querySelector('[type=submit]');let draft={...savedDraft},posting=false,denied=false,revision=0;
+    const closeButton=panel.closest('.sheet')?.querySelector('header [data-close]');if(closeButton){closeButton.className='sheet-text-btn group-conversation-close';closeButton.removeAttribute('aria-label');closeButton.textContent='Close';}
+    const current=()=>panel.isConnected&&account===readOwner(),saveDraft=next=>{if(next.text)groupCommentDrafts.set(key,next);else groupCommentDrafts.delete(key);};
+    const draw=()=>{if(!current())return;const updates=rows();list.innerHTML=updates.length?[...updates].reverse().map(update=>groupUpdateMarkup(group,update)).join(''):`<p class="group-thread-empty">No comments yet.</p>`;list.setAttribute('aria-busy','false');if(updates.length)list.scrollTop=list.scrollHeight;$$('[data-group-reaction-group]',list).forEach(node=>wireReactionGroup(node,null));$$('[data-update-options]',list).forEach(button=>{const update=updates.find(item=>String(item.id)===button.dataset.updateOptions);if(update)button.onclick=()=>groupUpdateMenu(group,update,refresh);});const row=el.querySelector('[data-group-conversation]');if(row)row.innerHTML=groupConversationMarkup(group);};
+    const resize=()=>{if(!field)return;field.style.height='44px';field.style.height=Math.min(88,field.scrollHeight+2)+'px';send.disabled=posting||denied||!field.value.trim();};
+    if(field)field.value=draft.text;
+    const revoke=()=>{groupCommentDrafts.delete(key);group.updates=[];denied=true;group.closed=true;list.replaceChildren();list.innerHTML='<p class="group-thread-empty">Group unavailable.</p>';form?.remove();const row=el.querySelector('[data-group-conversation]');if(row)row.innerHTML=groupConversationMarkup(group);};
+    async function refresh(posted=false){
+      const generation=++revision;if(!cached&&!group.updates?.length){list.setAttribute('aria-busy','true');list.innerHTML='<p class="group-thread-loading">Loading comments…</p>';}
+      try{invalidate(base);const fresh=await api(base);if(!current()||generation!==revision)return false;group.updates=Array.isArray(fresh.updates)?fresh.updates:[];group.closed=!!fresh.closed;draw();if(group.closed)form?.remove();status.textContent='';return true;}
+      catch(error){if(!current()||generation!==revision)return false;if([401,403,404].includes(error.status)){revoke();return false;}list.setAttribute('aria-busy','false');status.innerHTML=`${posted?"Comment posted. Couldn't refresh comments.":"Couldn't load comments."} <button type="button" class="linkbtn" data-thread-refresh>${posted?'Refresh':'Retry'}</button>`;status.querySelector('[data-thread-refresh]').onclick=()=>refresh(posted);const row=el.querySelector('[data-group-conversation]');if(row&&!rows().length){row.innerHTML=`<span class="group-conversation-icon">${svg('comment')}</span><span class="group-conversation-copy"><b>Conversation</b><small>Couldn't load comments</small></span>${svg('chev')}`;}return false;}
+    }
+    if(field){field.oninput=()=>{if(!current())return;const text=field.value;if(text!==draft.text)draft={text,client_id:null};saveDraft(draft);status.textContent='';resize();};form.onsubmit=async event=>{event.preventDefault();if(!current()||posting||denied)return;const text=field.value.trim();if(!text)return;draft.text=field.value;if(!draft.client_id)draft.client_id=crypto.randomUUID();saveDraft(draft);posting=true;field.readOnly=true;status.textContent='Posting…';resize();
+      try{const posted=await api(base+'/updates',json('POST',{text,client_id:draft.client_id}));if(!current())return;group.updates=[posted,...rows().filter(row=>String(row.id)!==String(posted.id))];draft={text:'',client_id:null};saveDraft(draft);field.value='';draw();status.textContent='';
+        if(await refresh(true)&&current())status.textContent='Comment posted.';
+      }catch(error){if(!current())return;if([401,403,404].includes(error.status)){revoke();return;}status.innerHTML=`Couldn't confirm posting. <button type="button" class="linkbtn" data-thread-retry>Retry</button>`;status.querySelector('[data-thread-retry]').onclick=()=>form.requestSubmit();}
+      finally{if(current()&&!denied){posting=false;field.readOnly=false;resize();}}
+    };}
+    if(field)resize();
+    draw();void refresh();
+  },{keyboardAttached:true,focusContainer:true});
 }
 function groupUpdateMenu(group,update,reload){
   const opts=[];if(update.can_delete)opts.push('<button type="button" class="row-link danger" data-update-action="delete"><span>Delete comment</span>'+svg('chev')+'</button>');
@@ -1521,8 +1590,9 @@ function groupGoal(group){
   return `<section class="group-goal card" aria-label="Shared goal"><progress class="group-progress" max="${progressMax}" value="${progressValue}" aria-label="${combined?'Group progress':'Your progress'}" aria-valuetext="${esc(groupAmount(value,group.goal_unit))} ${esc(targetText)}"></progress><div class="group-goal-main"><strong class="group-goal-value" data-type="stat">${esc(groupAmount(value,group.goal_unit))}</strong><span class="group-goal-label" data-type="secondary">${esc(targetText)}${combined?' together':''}</span></div>${group.event_state==='ongoing'?'<small class="group-goal-period">Since '+esc(new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'}).format(new Date(`${group.goal_start_date||new Date().toISOString().slice(0,10)}T12:00:00`)))+'</small>':''}${weeklyTarget}${weekHtml}${lastWeek}${planLink}</section>`;
 }
 function groupChallengeRow(group,q){
-  const value=q.total??q.your_total,max=Number(q.target)||1;
-  return `<a class="row-link group-challenge-row" href="/groups/${encodeURIComponent(group.id)}/challenges/${encodeURIComponent(q.id)}"><span class="grow"><b>${esc(q.title)}</b><small>${q.ended_at?'Ended · ':''}${esc(groupAmount(value,q.unit))} of ${esc(groupAmount(q.target,q.unit))}</small><progress max="${max}" value="${Math.min(max,Math.max(0,Number(value)||0))}" aria-label="${esc(q.title)} progress"></progress></span>${svg('chev')}</a>`;
+  const combined=q.total!==undefined,value=combined?q.total:q.your_total,max=Number(q.target)||1,today=groupToday(q.time_zone||group.time_zone),ended=groupChallengeEnded(q,today),amount=combined?`${groupAmount(value,q.unit)} together`:`You: ${groupAmount(value,q.unit)}`;
+  const detail=`${groupChallengePeriod(q,today)} · ${groupChallengeSports(q)}`;
+  return `<a class="row-link group-challenge-row${ended?' is-ended':''}" href="/groups/${encodeURIComponent(group.id)}/challenges/${encodeURIComponent(q.id)}"><span class="grow"><b>${esc(q.title)}</b><small class="group-challenge-amount">${esc(amount)} / ${esc(groupAmount(q.target,q.unit))}</small><small class="group-challenge-detail">${esc(detail)}</small><progress class="group-progress" max="${max}" value="${Math.min(max,Math.max(0,Number(value)||0))}" aria-label="${esc(q.title)} progress" aria-valuetext="${esc(amount)} of ${esc(groupAmount(q.target,q.unit))}"></progress></span>${svg('chev')}</a>`;
 }
 function groupPage(el,group,unused='members',keepExpanded=false){
   const owner=readOwner();let expanded=keepExpanded;
@@ -1530,37 +1600,19 @@ function groupPage(el,group,unused='members',keepExpanded=false){
   const reload=async(silent=false)=>{invalidate(base);invalidate(base+'/challenges');try{const [fresh,challenges]=await Promise.all([api(base),api(base+'/challenges')]);if(el.isConnected&&owner===readOwner())groupPage(el,{...fresh,challenges},'members',expanded);else throw Error('Group changed');}catch(error){if(!silent&&el.isConnected&&owner===readOwner())toast(error.message);throw error;}};
   const draw=()=>{
     const people={...group,sharing_level:'total_shared',members:group.members.map(m=>({...m,value:undefined,sharing_total_only:false}))};
-    el.innerHTML=`<div class="top group-top">${backBtn('Groups')}<button type="button" class="group-header-invite" id="group-header-invite">${svg('people')}<span>Invite</span></button><button type="button" class="icon-btn" id="group-options" aria-label="Group options">${svg('more')}</button></div>
-      <header class="group-title"><div class="group-title-name">${svg('lock')}<h1>${esc(group.title)}</h1></div><p class="group-title-summary">Private group</p></header>
-      <section class="group-members-section"><h2>Members <span>${group.member_count}</span></h2><div class="group-roster card" id="group-panel-members"><div id="group-members" role="list">${groupRoster(people,expanded)}</div></div></section>
-      <section class="group-challenges-section"><div class="group-section-heading"><h2>Challenges</h2>${group.closed?'':'<button type="button" class="linkbtn" data-group-add-challenge>Add</button>'}</div>${group.challenges?.length?`<div class="card list">${group.challenges.map(q=>groupChallengeRow(group,q)).join('')}</div>`:'<p class="group-update-empty">No challenges yet.</p>'}</section>
-      <section class="group-updates-section"><h2>Comments</h2><div class="group-updates card" id="group-panel-updates">${group.updates?.length?`<div class="group-update-list">${group.updates.map(update=>groupUpdateMarkup(group,update)).join('')}</div>`:group.closed?'<p class="group-update-empty">No comments yet.</p>':''}${group.closed?'':'<form class="group-update-form"><label class="vh" for="group-update-text">Add a comment</label><textarea id="group-update-text" name="text" maxlength="200" rows="1" placeholder="Add a comment…" required></textarea><button type="submit" class="c-send" aria-label="Post comment" disabled>Post</button><p class="group-update-status small muted" role="status"></p></form>'}</div></section>`;
+    const today=groupToday(group.time_zone),challenges=[...(group.challenges||[])].sort((a,b)=>Number(groupChallengeEnded(a,today))-Number(groupChallengeEnded(b,today)));
+    el.innerHTML=`<div class="top group-top"><button type="button" class="back-circle" data-back aria-label="Back to Groups">${svg('back')}<span class="vh">Groups</span></button><h1>${esc(group.title)}</h1><button type="button" class="group-header-invite" id="group-header-invite">Invite</button><button type="button" class="icon-btn" id="group-options" aria-label="Group options">${svg('more')}</button></div>
+      <section class="group-challenges-section"><div class="group-section-heading"><h2>Challenges</h2></div>${group.closed?'':'<button type="button" class="linkbtn group-add-challenge" data-group-add-challenge>+ Add challenge</button>'}${challenges.length?`<div class="group-challenge-list">${challenges.map(q=>groupChallengeRow(group,q)).join('')}</div>`:'<p class="group-update-empty">No challenges yet.</p>'}</section>
+      <button type="button" class="group-conversation-row" data-group-conversation>${groupConversationMarkup(group)}</button>
+      <section class="group-members-section"><h2>Members · ${group.member_count}</h2><div class="group-roster group-page-roster" id="group-panel-members"><div id="group-members" role="list">${groupRoster(people,expanded)}</div></div></section>`;
     wireBack(el,'/activity?view=groups');$('#group-options',el).onclick=()=>groupMenu(group,reload,async()=>{
       const destination=BackNavigation.destination(history.state,location.pathname+location.search,'/activity?view=groups',readOwner(),{historyLength:history.length});
       try{await api(base+'/leave',json('POST',{}));invalidate('/api/groups');toast(`You left ${group.title}`);go(destination.path,{replace:true});}catch(error){toast(error.message);}
     });
     $('#group-header-invite',el).onclick=()=>groupInvite(group);
+    const conversation=el.querySelector('[data-group-conversation]');conversation.onclick=()=>openGroupConversation(group,el,conversation);
     $('[data-group-more]',el)?.addEventListener('click',()=>{expanded=true;draw();});
     $('[data-group-add-challenge]',el)?.addEventListener('click',()=>groupChallengeEditor(group,null,reload));
-    $$('[data-group-reaction-group]',el).forEach(node=>wireReactionGroup(node,null));
-    $$('[data-update-options]',el).forEach(button=>{const update=group.updates.find(item=>String(item.id)===button.dataset.updateOptions);if(update)button.onclick=()=>groupUpdateMenu(group,update,reload);});
-    const form=$('.group-update-form',el);
-    if(form){
-      const field=form.elements.text,button=$('button[type=submit]',form),status=$('.group-update-status',form);
-      let posting=false,pendingUpdate=null;
-      const fit=()=>{field.style.height='46px';field.style.height=Math.min(134,field.scrollHeight+2)+'px';button.disabled=posting||!field.value.trim();};
-      field.oninput=()=>{status.textContent='';fit();};
-      form.onsubmit=async event=>{
-        event.preventDefault();const text=field.value.trim();if(!text||posting)return;
-        posting=true;button.disabled=true;field.readOnly=true;status.textContent='Posting…';
-        try{if(!pendingUpdate||pendingUpdate.text!==text)pendingUpdate={text,client_id:crypto.randomUUID()};await api(base+'/updates',json('POST',pendingUpdate));pendingUpdate=null;}
-        catch(error){if(form.isConnected&&owner===readOwner()){status.textContent=error.message;posting=false;field.readOnly=false;fit();}return;}
-        if(!form.isConnected||owner!==readOwner())return;
-        field.value='';fit();status.textContent='Comment posted.';
-        try{await reload(true);}
-        catch(error){if(form.isConnected&&owner===readOwner()){posting=false;field.readOnly=false;fit();status.textContent="Comment posted. Couldn't refresh comments.";}}
-      };
-    }
   };draw();
 }
 let groupChallengeDraftOwner=null;
