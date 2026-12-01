@@ -193,7 +193,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    if(!edit)await context.route('**/api/groups/'+idThree,route=>failRefresh&&route.request().method()==='GET'?route.fulfill({status:503,json:{detail:'Fictional refresh failure'}}):route.fallback());
    if(edit){await page.goto(base+challengeUrl(idThree));await page.locator('[data-challenge-options]').click();await page.locator('[data-challenge-edit]').click();}
    else{await page.goto(base+groupUrl(idThree));await page.locator('[data-group-add-challenge]').click();}
-   const form=page.locator('.group-challenge-form');await form.waitFor();await page.locator('.scrim.is-closing').waitFor({state:'detached'});if(!edit)await form.locator('[name=title]').fill('Fictional monthly miles');
+   const form=page.locator('.group-challenge-form');await form.waitFor();await page.locator('.scrim.is-closing').waitFor({state:'detached'});if(!edit){await form.locator('[name=title]').fill('Fictional monthly miles');await form.locator('[name=title]').blur();if(width===390)await capture(page,`group-challenge-editor-default-add-${theme}`,null,{fullPage:false});}
    await form.locator('[data-expand="goal"]').click();assert.equal(await page.locator('.scrim').count(),1,'Goal expands inline without stacking a sheet');
    await page.locator('[data-type="sessions"]').click();await form.locator('[name=goal_target]').fill('1.5');await form.evaluate(el=>el.requestSubmit());
    assert.equal(await form.locator('.group-challenge-errors').innerText(),'Enter a whole number.');assert.equal(await form.locator('[name=goal_target]').evaluate(el=>document.activeElement===el),true,'whole-number errors focus Target');
@@ -210,8 +210,8 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    assert(downHit.hit,`Submit remains on top and hit-testable above the sheet contents at ${width}x${height} ${theme}: ${JSON.stringify(downHit)}`);
    if(width===390||width===375)await capture(page,`group-challenge-editor-sports-${edit?'edit':'add'}-${width}-${theme}`,null,{fullPage:false});
    const expectedSports=sports.filter(sport=>!['run','swim'].includes(sport));
-   await form.locator('[data-expand="goal_start_date"]').click();await form.locator('[name=goal_start_date]').fill('2026-11-14');
-   await form.locator('[data-expand="event_date"]').click();await form.locator('[name=event_date]').fill('2026-11-13');form.evaluate(el=>el.requestSubmit());
+   await form.locator('[name=goal_start_date]').evaluate(el=>Object.defineProperty(el,'showPicker',{configurable:true,value:()=>{}}));await form.locator('[data-expand="goal_start_date"]').click();if(!edit&&width===390)await capture(page,`group-challenge-editor-start-date-expanded-add-${theme}`,null,{fullPage:false});await form.locator('[name=goal_start_date]').fill('2026-11-14');
+   await form.locator('[name=event_date]').evaluate(el=>Object.defineProperty(el,'showPicker',{configurable:true,value:()=>{}}));await form.locator('[data-expand="event_date"]').click();if(!edit&&width===390)await capture(page,`group-challenge-editor-end-date-expanded-add-${theme}`,null,{fullPage:false});await form.locator('[name=event_date]').fill('2026-11-13');form.evaluate(el=>el.requestSubmit());
    assert.equal(await form.locator('.group-challenge-errors').innerText(),'End must be on or after start.');assert.equal(await form.locator('[name=event_date]').evaluate(el=>document.activeElement===el),true,'date errors focus Ends');
    await form.locator('[data-expand="goal_start_date"]').click();await form.locator('[name=goal_start_date]').fill('2026-11-07');
    await form.locator('[data-expand="event_date"]').click();await form.locator('[name=event_date]').fill('2026-11-30');assert.notEqual(await form.locator('[data-summary="event_date"]').innerText(),'None');
