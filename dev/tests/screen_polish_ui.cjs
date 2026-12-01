@@ -23,8 +23,8 @@ module.exports=async function({browser,storageState,base}){
     assert((await row.boundingBox()).height>=44,'Kit row keeps its tap target');
    }
    await p.keyboard.press('Escape');
-   await visit('/me/groups');await p.locator('#group-empty-create').waitFor();assert(await p.locator('#group-new').isHidden(),'empty Groups has one Create action');
-   await p.locator('#group-empty-create').click();await p.locator('#group-create-form').waitFor();await p.keyboard.press('Escape');
+   await visit('/me/groups');await p.locator('#group-new').waitFor({state:'visible'});assert.equal(await p.locator('#group-empty-create').count(),0,'empty Groups uses the shared Create action');
+   await p.locator('#group-new').click();await p.locator('#group-create-form').waitFor();await p.keyboard.press('Escape');
    groups=[{id:'fictional-group',title:'Saturday crew',member_count:3}];await visit('/me/groups');await p.locator('.group-list-row').waitFor();assert(await p.locator('#group-new').isVisible(),'populated Groups retains Create');assert.equal(await p.locator('#group-empty-create').count(),0);
    await p.locator('#group-new').click();await p.locator('#group-create-form').waitFor();await p.keyboard.press('Escape');
    groupsError=true;await visit('/me/groups');await p.locator('#group-retry').waitFor();assert(await p.locator('#group-new').isVisible(),'failed load retains Create');
