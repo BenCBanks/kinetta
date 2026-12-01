@@ -118,9 +118,8 @@ const Native = (() => {
   N.pushSupported = !!push;
   N.pushEntryBlocked = false;
   N.pushNavigationReady = Promise.resolve();
-  // Keep native taps on app routes only. These group destinations are emitted by notify.py,
-  // and group challenge pages use the same UUIDs as their authenticated app routes.
-  const PUSH_PATH = /^\/(activity\/[1-9]\d*\?edit=1|activity(?:\/(?:friends\/)?\d+)?|me\/(friends|people|milestones)|food\/cook\/\d+|add\/[\w-]{1,40}|card\/[A-Za-z0-9_-]{1,60}|challenge\/[A-Za-z0-9_-]{1,60}|me\/challenges(?:\/[A-Za-z0-9_-]{1,60})?|groups\/invites\/[1-9]\d*|groups\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\/challenges\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?)$/i;
+  // Keep native taps on routes the server emits or the app supports. Group challenge pages use UUIDs.
+  const PUSH_PATH = /^\/(activity\/[1-9]\d*\?edit=1|activity(?:\/(?:friends\/)?\d+)?|track|notifications\?(?:summary=(?!0000)[0-9]{4}-(?:0[1-9]|1[0-2])|year=(?!0000)[0-9]{4})|me\/(friends|people|milestones)|food\/cook\/\d+|add\/[\w-]{1,40}|card\/[A-Za-z0-9_-]{1,60}|challenge\/[A-Za-z0-9_-]{1,60}|me\/challenges(?:\/[A-Za-z0-9_-]{1,60})?|groups\/invites\/[1-9]\d*|groups\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\/challenges\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?)$/;
   N.readPushInvitation = async () => {
     const account = pushOwner();
     if (!account) return null;
