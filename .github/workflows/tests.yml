@@ -179,6 +179,7 @@ jobs:
             /tmp/kt-ci-shard-${{ matrix.shard }}-journeys-dark-report.json
             /tmp/kt-ci-shard-${{ matrix.shard }}-links-report.json
             /tmp/kt-ci-shard-${{ matrix.shard }}-journey-shots
+            /tmp/kt-ci-shard-4-group-shots
           if-no-files-found: ignore
       - name: Server log (if something failed)
         if: failure()

@@ -84,7 +84,7 @@ async function waitForPaintGate(p){
  const overlapScenes=new Set([
   'Me','Me Today plan','Sharing & privacy','Track ready','Lifting with sets','Lifting blank sets',
   'Progress','Fitness','Nutrition day','Add food','Recipes and foods','Groups','Group create',
-  'Group empty roster','Group full roster','Invite acceptance','Settings','Notifications',
+  'Group empty roster','Group conversation','Group full roster','Invite acceptance','Settings','Notifications',
   'Share progress','Nutrition Insights','Account name sheet','Pinned save sheet','Quick weight sheet',
   'Share card choices','Public link confirmation'
  ]);
