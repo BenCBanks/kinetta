@@ -208,7 +208,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    const other= form.locator('.group-sport-grid input[value="other"]');await other.scrollIntoViewIfNeeded();await other.uncheck();await other.check();
    const downHit=await challengeSubmitHit(submit,height);assert(downHit.hit&&downHit.width>=44&&downHit.height>=44&&downHit.bottom<=height-downHit.safeBottom+1,`Submit is visible and hit-testable at ${width}x${height} ${theme}: ${JSON.stringify(downHit)}`);
    assert(downHit.hit,`Submit remains on top and hit-testable above the sheet contents at ${width}x${height} ${theme}: ${JSON.stringify(downHit)}`);
-   if(width===390||width===375)await capture(page,`group-challenge-editor-sports-${width}-${theme}`,null,{fullPage:false});
+   if(width===390||width===375)await capture(page,`group-challenge-editor-sports-${edit?'edit':'add'}-${width}-${theme}`,null,{fullPage:false});
    const expectedSports=sports.filter(sport=>!['run','swim'].includes(sport));
    await form.locator('[data-expand="goal_start_date"]').click();await form.locator('[name=goal_start_date]').fill('2026-11-14');
    await form.locator('[data-expand="event_date"]').click();await form.locator('[name=event_date]').fill('2026-11-13');form.evaluate(el=>el.requestSubmit());
