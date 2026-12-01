@@ -225,9 +225,10 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
   if(GROUP_CHALLENGE_CREATE_ONLY){
    const engines=process.env.UI_BROWSER==='both'?['chromium','webkit']:[process.env.UI_BROWSER==='webkit'?'webkit':'chromium'];let active=process.env.UI_BROWSER==='webkit'?'webkit':'chromium';
    for(const engine of engines){if(engine!==active){await browser.close();browser=await webkit.launch();active=engine;}
+    if(GROUP_UPDATES_ONLY&&engine==='chromium')await groupUpdatesJourney();
     for(const theme of ['light','dark'])for(const [width,height] of [[390,844],[375,667]]){await challengeGoalJourney(theme,width,height,false);await challengeGoalJourney(theme,width,height,true);}
    }
-   if(GROUP_UPDATES_ONLY){await groupUpdatesJourney();return;}
+   if(GROUP_UPDATES_ONLY)return;
    console.log(`Group challenge Goal/date/save Add/Edit ${engines.join('+')} 390x844/375x667 light/dark PASS`);return;
   }
   if(process.env.KINETTA_GROUPS_DATE_ONLY==='1'){for(const theme of ['light','dark'])await eventDateJourney(theme);console.log('Group end date native row: unset/set/remove/save and preservation390 light/dark PASS');return;}
