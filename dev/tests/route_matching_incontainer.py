@@ -41,12 +41,13 @@ try:
   # A genuinely different path never joins just because endpoints and distance fit.
   no_match=activity(other,ago=-1,line=WRONG,sport='ride');assert activities.match_route(c,other,no_match) is None
   elapsed_rid=c.execute("INSERT INTO routes(user_id,sport,name) VALUES (%s,'run','Fictional elapsed route') RETURNING id",(uid,)).fetchone()['id']
+  route_month=now.replace(day=15)
   for index,(moving,elapsed) in enumerate(((2400,3300),(2500,3150),(2600,3000),(2700,2700),(2685,2700),(2000,None))):
    line=LINE;geom='ST_GeomFromText(%s,4326)'
    row=c.execute(f"""INSERT INTO activities(user_id,sport,name,start_time,source,distance_m,moving_s,elapsed_s,route_id,geom,start_pt,end_pt)
        VALUES (%s,'run','Fictional paused route run',%s,'file',8046.72,%s,%s,%s,{geom},
        ST_StartPoint(ST_GeomFromText(%s,4326))::geography,ST_EndPoint(ST_GeomFromText(%s,4326))::geography) RETURNING id""",
-       (uid,now-dt.timedelta(days=3-index),moving,elapsed,elapsed_rid,line,line,line)).fetchone()
+       (uid,route_month-dt.timedelta(days=3-index),moving,elapsed,elapsed_rid,line,line,line)).fetchone()
    elapsed_ids.append(row['id'])
  route_data=api_activities.route(elapsed_rid,{'id':uid});assert route_data['fastest_id']==elapsed_ids[3],'route fastest badge follows elapsed duration even when moving time favors another run'
  assert route_data['pace_trend']['slope_per_day']<0,'elapsed pace trend improves while the moving-time trend would worsen';assert all(a['distance_m']==8046.72 for a in route_data['activities']),'route history preserves source distance'
@@ -56,7 +57,7 @@ try:
  assert close['elapsed_s']==2700 and close['moving_s']==2685,'route detail preserves a sub-30-second pause difference'
  assert unknown['elapsed_s'] is None and unknown['moving_s']==2000,'route detail preserves unknown elapsed without substituting moving duration'
  listed=next(r for r in api_activities.routes({'id':uid}) if r['id']==elapsed_rid);assert listed['best_s']==2700,'route-list best_s now carries best elapsed duration'
- trends=api_activities.progress_trends('run',{'id':uid})['months'];trend=next(row for row in trends if row['n']>=3)
+ trends=api_activities.progress_trends('run',{'id':uid})['months'];trend=next(row for row in trends if row['m']==route_month.strftime('%Y-%m'))
  with db.connect() as c:
   expected=c.execute("""SELECT sum(distance_m) FILTER (WHERE distance_m>0 AND elapsed_s>0) AS pace_d,
       sum(elapsed_s) FILTER (WHERE distance_m>0 AND elapsed_s>0) AS pace_t,
@@ -65,7 +66,7 @@ try:
       FROM activities WHERE user_id=%s AND sport='run' AND to_char(start_time AT TIME ZONE 'UTC','YYYY-MM')=%s""",(uid,trend['m'])).fetchone()
  assert all(trend[k]==expected[k] for k in ('pace_d','pace_t','pd','pt')),'monthly API separates elapsed pace totals from moving-time totals'
  assert trend['pace_t']!=trend['pt'],'paused fictional route durations affect pace without changing moving-time aggregate'
- volume=next(row for row in api_activities.progress_volume('month',{'id':uid})['rows'] if row['s']=='run' and row['p'].isoformat()==now.date().replace(day=1).isoformat())
+ volume=next(row for row in api_activities.progress_volume('month',{'id':uid})['rows'] if row['s']=='run' and row['p'].isoformat()==route_month.date().replace(day=1).isoformat())
  assert volume['pace_d']==expected['pace_d'] and volume['pace_t']==expected['pace_t'],'Progress Totals groups elapsed pace sums by period while excluding unknown-elapsed distance'
  with db.connect() as c:
   similar=api_activities._similar(c,uid,elapsed_ids[0],10)
