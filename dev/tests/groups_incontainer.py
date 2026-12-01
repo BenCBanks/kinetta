@@ -2164,14 +2164,19 @@ class GroupChallengeAPI(unittest.TestCase):
     def test_challenge_notice_hides_when_creator_becomes_ineligible(self):
         q=self.create();link=f"/groups/{self.gid}/challenges/{q['id']}"
         visible=lambda: any(item['link']==link for item in self.clients[0].get('/api/notifications').json()['items'])
+        unread=lambda: self.clients[0].get('/api/notifications/count').json()['unread']
         self.assertTrue(visible())
         for column,value,restore in (
-            ('suspended_at',self.now,None),('needs_email_confirm',True,False)):
+            ('suspended_at',self.now,None),('needs_email_confirm',True,False),
+            ('password_change_expires',self.now+dt.timedelta(days=1),None)):
             with self.subTest(creator_state=column):
+                before=unread()
                 with db.connect() as c:c.execute(sql.SQL('UPDATE users SET {}=%s WHERE id=%s').format(sql.Identifier(column)),(value,self.ids[1]))
                 self.assertFalse(visible(),f"an ineligible creator's challenge title is hidden ({column})")
+                if column=='password_change_expires':self.assertEqual(unread(),before-1,'an ineligible creator challenge is excluded from the unread count')
                 with db.connect() as c:c.execute(sql.SQL('UPDATE users SET {}=%s WHERE id=%s').format(sql.Identifier(column)),(restore,self.ids[1]))
                 self.assertTrue(visible())
+                if column=='password_change_expires':self.assertEqual(unread(),before,'restoring an eligible creator restores the unread notice')
         with db.connect() as c:c.execute("UPDATE group_members SET status='left' WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[1]))
         self.assertFalse(visible(),'a creator who left the group cannot keep the challenge title visible')
         with db.connect() as c:c.execute("UPDATE group_members SET status='active' WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[1]))
