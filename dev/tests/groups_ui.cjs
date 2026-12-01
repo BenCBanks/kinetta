@@ -2,6 +2,7 @@
 'use strict';
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const base=process.env.KINETTA_URL||'http://localhost:8798',shots=process.env.KINETTA_SHOTS;
+const challengeShotsOnly=process.env.KINETTA_CHALLENGE_SHOTS_ONLY==='1';
 const GROUP_UPDATE_CLOCK=require('../screenshots/fixture-time.json'),GROUP_UPDATE_NOW=new Date(GROUP_UPDATE_CLOCK.instant),GROUP_UPDATE_TODAY=(()=>{const parts=new Intl.DateTimeFormat('en-US',{timeZone:GROUP_UPDATE_CLOCK.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(GROUP_UPDATE_NOW),part=type=>parts.find(value=>value.type===type)?.value;return`${part('year')}-${part('month')}-${part('day')}`;})(),GROUP_UPDATES_ONLY=process.env.KINETTA_GROUPS_UPDATES_ONLY==='1',GROUP_LIST_ONLY=process.env.KINETTA_GROUPS_LIST_ONLY==='1',GROUP_LOADING_ONLY=process.env.KINETTA_GROUP_LOADING_ONLY==='1',GROUP_DETAIL_ONLY=process.env.KINETTA_GROUPS_DETAIL_ONLY==='1',GROUP_INVITE_ONLY=process.env.KINETTA_GROUPS_INVITE_ONLY==='1',GROUP_HOME_EMPTY_ONLY=process.env.KINETTA_GROUPS_HOME_EMPTY_ONLY==='1';
 const GROUP_PICKER_ONLY=process.env.KINETTA_GROUPS_PICKER_ONLY==='1';
 const GROUP_CHALLENGE_CREATE_ONLY=process.env.KINETTA_GROUP_CHALLENGE_CREATE_ONLY==='1';
@@ -43,7 +44,7 @@ const groupExpectedAmount=g=>`${g.total??g.your_total} mi`;
 const challengeUrl=id=>groupUrl(id)+'/challenges/'+id;
 async function openChallenge(page,id){await page.goto(base+challengeUrl(id));await page.locator('[data-challenge-sharing]').waitFor();}
 async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
- if(!shots)return;await settle(page);fs.mkdirSync(shots,{recursive:true});const file=path.join(shots,name+'.png');
+ if(!shots||(challengeShotsOnly&&!/^group-challenge-(detail|own-total)-/.test(name)))return;await settle(page);fs.mkdirSync(shots,{recursive:true});const file=path.join(shots,name+'.png');
  if(hideChrome)await page.evaluate(()=>document.querySelectorAll('.group-top,nav.tabs').forEach(node=>{node.dataset.captureVisibility=node.style.visibility;node.style.visibility='hidden';}));
  try{if(selector)await page.locator(selector).screenshot({path:file});else await page.screenshot({path:file,fullPage});}
  finally{if(hideChrome)await page.evaluate(()=>document.querySelectorAll('[data-capture-visibility]').forEach(node=>{node.style.visibility=node.dataset.captureVisibility;delete node.dataset.captureVisibility;}));}
