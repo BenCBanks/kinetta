@@ -1512,9 +1512,9 @@ function groupRecapCard(group){
   return `<section class="group-recap card" data-group-recap><div class="group-recap-head"><h2>${esc(groupDate(recap.event_date,group.time_zone))}</h2><button type="button" class="linkbtn" data-group-recap-share>Share</button></div><strong>${esc(value)}</strong><p class="group-recap-label">People who took part</p>${recap.participants.length?`<p class="group-recap-names">${recap.participants.map(name=>'@'+esc(name)).join(' · ')}</p>`:'<p class="group-recap-names">No one chose to appear by name.</p>'}</section>`;
 }
 function groupUpdateMarkup(group,update){
-  const controls=update.can_delete||update.can_report?`<button type="button" class="icon-btn group-update-options" data-update-options="${update.id}" aria-label="Comment options from @${esc(update.username)}">${svg('more')}</button>`:'';
+  const controls=update.can_delete||update.can_report?`<button type="button" class="group-update-options" data-update-options="${update.id}" aria-label="Comment options from @${esc(update.username)}">${svg('more')}</button>`:'';
   const badge=achievementBadgeMarkup(update.badge,'group-update-badge'),reactions=reactionButtons(null,update,false,true,null,{id:group.id,updateId:update.id});
-  return `<article class="group-update" data-group-update="${update.id}" role="listitem"><div class="group-update-avatar">${groupMemberAvatar(update.username,update.photo)}</div><div class="group-update-content"><div class="group-update-meta"><b>@${esc(update.username)}</b>${groupUpdateTimestamp(update.created)}</div><p>${esc(update.text)}</p>${badge}<div class="group-update-actions">${reactions}${controls}</div></div></article>`;
+  return `<article class="group-update" data-group-update="${update.id}" role="listitem"><div class="group-update-avatar">${groupMemberAvatar(update.username,update.photo)}</div><div class="group-update-content"><div class="group-update-meta"><b>@${esc(update.username)}</b>${groupUpdateTimestamp(update.created)}${controls}</div><p>${esc(update.text)}</p>${badge}<div class="group-update-actions">${reactions}</div></div></article>`;
 }
 function groupUpdateTimestamp(iso){
   const date=new Date(iso);if(!Number.isFinite(date.getTime()))return '';

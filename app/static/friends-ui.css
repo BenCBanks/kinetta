@@ -459,14 +459,17 @@ body:has(#page.friends-page) nav.tabs.material { background:var(--card);-webkit-
 .group-update+.group-update {margin-top:8px;}
 .group-update-avatar .group-member-avatar {width:32px!important;height:32px!important;}
 .group-update-content {min-width:0;}
-.group-update-meta {display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;min-width:0;}
+.group-update-meta {display:flex;align-items:center;flex-wrap:wrap;gap:0 8px;min-width:0;}
 .group-update-meta>b {min-width:0;overflow-wrap:anywhere;font-size:15px;font-weight:600;line-height:1.35;}
 .group-update-meta>time {margin-left:auto;color:var(--tx3);font-size:13px;line-height:1.35;white-space:nowrap;}
+.group-update-meta>.group-update-options {display:grid;place-items:center;flex:none;width:44px;min-width:44px;height:44px;min-height:44px;margin:0 0 0 8px;padding:0;border:0;border-radius:0;background:transparent;color:var(--tx3);box-shadow:none;}
+.group-update-options svg {width:20px;height:20px;}
 .group-update>div>p {margin:2px 0 4px;font-size:15px;line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere;}
 .group-update-badge {margin:4px 0;}
-.group-update-actions {display:flex;align-items:center;gap:8px;min-height:44px;}
-.group-update-actions .activity-reactions {min-width:0;margin:0;}
-.group-update-options {flex:none;width:44px;min-width:44px;height:44px;min-height:44px;margin-left:auto;padding:0;}
+.group-update-actions {display:flex;align-items:center;min-height:44px;}
+.group-update-actions .activity-reactions {display:flex;align-items:center;justify-content:flex-start;width:100%;min-width:0;margin:0;}
+.group-update-actions .reaction-more {margin:0;padding:0;justify-content:flex-start;}
+.group-update-actions .activity-reactions .reaction-count {justify-content:flex-start;margin:0 0 0 8px;}
 .group-update-empty {margin:0;padding:10px 0;color:var(--tx3);}
 .scrim:has(.group-conversation-sheet)>.sheet {display:flex;flex-direction:column;min-height:240px;max-height:min(744px,92dvh);overflow:hidden;padding-right:16px;padding-left:16px;}
 .scrim:has(.group-conversation-sheet)>.sheet>header {grid-template-columns:minmax(0,1fr) 44px;}
