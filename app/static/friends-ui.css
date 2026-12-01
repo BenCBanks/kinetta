@@ -554,8 +554,12 @@ body:has(#page.friends-page) nav.tabs.material { background:var(--card);-webkit-
 .group-challenge-heading {flex:1;min-width:0;margin:7px 0 0;font-size:20px;line-height:1.2;font-weight:650;overflow-wrap:anywhere;}
 .group-challenge-summary {margin:0 0 16px;color:var(--tx2);font-size:14px;line-height:1.4;overflow-wrap:anywhere;}
 .group-challenge-progress {display:grid;gap:8px;margin:0 0 18px;}
-.group-challenge-progress progress {display:block;width:100%;height:4px;accent-color:var(--accent);}
+.group-challenge-progress progress {display:block;width:100%;height:4px;appearance:none;-webkit-appearance:none;border:0;border-radius:999px;background:var(--line);accent-color:var(--accent);}
+.group-challenge-progress progress::-webkit-progress-bar {border-radius:999px;background:var(--line);}
+.group-challenge-progress progress::-webkit-progress-value {border-radius:999px;background:var(--accent);}
+.group-challenge-progress progress::-moz-progress-bar {border-radius:999px;background:var(--accent);}
 .group-challenge-progress progress.is-ended {accent-color:var(--tx3);}
+.group-challenge-progress progress.is-ended::-webkit-progress-value,.group-challenge-progress progress.is-ended::-moz-progress-bar {background:var(--tx3);}
 .group-challenge-progress strong {font-size:24px;line-height:1.25;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
 .group-challenge-detail .group-members-section {margin:0 0 8px;}
 .group-challenge-detail .group-members-section > h2 {margin-bottom:4px;}
@@ -565,3 +569,4 @@ body:has(#page.friends-page) nav.tabs.material { background:var(--card);-webkit-
 .group-challenge-detail .group-share-copy small {color:var(--tx2);font-size:13px;line-height:1.3;}
 .group-challenge-detail .group-share-unavailable {justify-content:space-between;}
 .group-challenge-detail .group-training-for,.group-challenge-detail .group-note {margin:8px 0;color:var(--tx2);font-size:14px;line-height:1.4;overflow-wrap:anywhere;}
+.group-challenge-detail .group-detail-label {display:block;margin-bottom:2px;color:var(--tx3);font-size:12px;line-height:1.25;font-weight:500;}
