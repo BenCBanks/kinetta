@@ -31,7 +31,7 @@ module.exports=async(browser,base,out='')=>{
    await visit();const row=p.locator('[data-group-conversation]');
    assert.equal(await row.locator('.group-conversation-copy b').innerText(),'Conversation');assert.equal(await row.locator('.group-conversation-copy small').innerText(),'No comments yet.');
    assert.equal(await p.getByRole('button',{name:'Invite',exact:true}).count(),1);assert.equal(await p.locator('.group-updates-section').count(),0);
-   const rowBox=await row.boundingBox();assert(rowBox.height>=44&&rowBox.width>=width-32,'Conversation row is an accessible full-width target');
+   const rowBox=await row.boundingBox(),contentWidth=await p.locator('#page').evaluate(el=>el.clientWidth);assert(rowBox.height>=44&&rowBox.width>=contentWidth-1,'Conversation row fills the page content width and is an accessible target');
    await shot('entry-empty');await row.click();const field=p.locator('#group-thread-text'),send=p.getByRole('button',{name:'Post comment',exact:true});
    assert.equal(await p.locator('.sheet h2').last().innerText(),'Conversation');assert.equal(await p.locator('.group-conversation-close').innerText(),'Close');assert.equal(await p.locator('.sheet h2').last().evaluate(h=>getComputedStyle(h).textAlign),'left');assert.equal(await field.getAttribute('placeholder'),'Add a comment…');assert.equal(await field.evaluate(f=>f===document.activeElement),false,'opening the thread does not open the keyboard');
    assert.equal(await p.locator('.group-thread-empty').innerText(),'No comments yet.');assert.equal(await p.locator('[data-group-invite]').count(),0);
