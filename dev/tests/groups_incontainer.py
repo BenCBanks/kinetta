@@ -2089,7 +2089,7 @@ class GroupChallengeAPI(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         return response.json()
 
-    def test_member_create_retries_share_defaults_notice_and_old_new_adapters(self):
+    def test_member_create_retries_share_defaults_challenge_notice_and_old_new_adapters(self):
         q=self.create();self.create()
         self.assertTrue(q['share_total']);self.assertNotIn('total',q,'master OFF overrides challenge ON')
         self.assertTrue(all('value' not in m for m in q['members']))
@@ -2097,12 +2097,19 @@ class GroupChallengeAPI(unittest.TestCase):
         self.assertEqual(self.clients[0].post(path+'/sharing',json={'share_total':False}).status_code,200)
         self.create()  # retry never resets an independently changed choice or sends a second notice
         with db.connect() as c:
-            self.assertEqual(c.execute('SELECT count(*) AS n FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['n'],1)
-            updates=c.execute('SELECT text FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['text']
-            self.assertIn('Sharing is on unless you turned it off for this group',updates)
-            self.assertEqual(c.execute('SELECT user_id FROM notifications WHERE group_id=%s ORDER BY user_id',
-                                      (self.gid,)).fetchall(),[{'user_id':self.ids[i]} for i in (0,2)])
+            self.assertEqual(c.execute('SELECT count(*) AS n FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['n'],0)
+            notices=c.execute('SELECT user_id,group_challenge_id FROM notifications WHERE group_id=%s ORDER BY user_id',
+                              (self.gid,)).fetchall()
+            self.assertEqual(notices,[{'user_id':self.ids[i],'group_challenge_id':uuid.UUID(q['id'])} for i in (0,2)])
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM notifications WHERE kind='group_challenge' AND group_challenge_id=%s",(q['id'],)).fetchone()['n'],2)
             c.execute('UPDATE profile SET share_achievements=true WHERE user_id=ANY(%s)',(self.ids,))
+        items=self.clients[0].get('/api/notifications').json()['items']
+        notice=next(item for item in items if item['kind']=='group_challenge')
+        self.assertEqual(notice['text'],'New challenge: Fictional trail sessions')
+        self.assertEqual(notice['link'],f"/groups/{self.gid}/challenges/{q['id']}")
+        from app import notify
+        self.assertNotIn('group_challenge',notify.KINDS)
+        self.assertIsNone(notify._push_preference('group_challenge'))
         self.assertEqual(self.clients[0].post('/api/groups/'+self.gid+'/sharing',json={'level':'total_shared'}).status_code,200)
         self.assertFalse(self.clients[0].get(path).json()['share_total'],'old switch affects seeded goal only')
         seed=next(r for r in self.clients[0].get(self.root).json() if r['id']!=q['id'])
@@ -2138,10 +2145,21 @@ class GroupChallengeAPI(unittest.TestCase):
         with db.connect() as c:
             rows=c.execute('SELECT user_id,share_total FROM group_challenge_members WHERE challenge_id=%s',(q['id'],)).fetchall()
             self.assertEqual({r['user_id']:r['share_total'] for r in rows},{uid:i!=3 for i,uid in enumerate(self.ids)})
-            notices=c.execute("SELECT user_id FROM notifications WHERE group_id=%s AND kind='group_update'",(self.gid,)).fetchall()
-            self.assertTrue({self.ids[0],self.ids[2]} <= {r['user_id'] for r in notices})
-            text=c.execute('SELECT text FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['text']
-            self.assertIn('unless you turned it off for this group',text)
+            notices=c.execute("SELECT user_id FROM notifications WHERE group_id=%s AND kind='group_challenge' AND group_challenge_id=%s",(self.gid,q['id'])).fetchall()
+            self.assertEqual({r['user_id'] for r in notices},{self.ids[0],self.ids[2]})
+            self.assertEqual(c.execute('SELECT count(*) AS n FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['n'],0)
+
+    def test_challenge_notice_matches_group_mute_block_creator_and_active_rules(self):
+        self.assertEqual(self.accept(self.token,3).status_code,200)
+        with db.connect() as c:
+            c.execute('UPDATE group_members SET notifications_muted=true WHERE group_id=%s AND user_id=%s',(self.gid,self.ids[2]))
+            c.execute('INSERT INTO blocks(user_id,blocked) VALUES(%s,%s)',(self.ids[0],self.ids[1]))
+        q=self.create();
+        with db.connect() as c:
+            self.assertEqual(c.execute("SELECT user_id FROM notifications WHERE kind='group_challenge' AND group_challenge_id=%s",(q['id'],)).fetchall(),[{'user_id':self.ids[3]}])
+            c.execute("UPDATE group_members SET status='removed' WHERE group_id=%s AND user_id=%s",(self.gid,self.ids[3]))
+        self.assertFalse(any(item['kind']=='group_challenge' for item in self.clients[3].get('/api/notifications').json()['items']),
+                         'leaving the group hides its challenge notice')
 
     def test_new_challenge_keeps_legacy_and_seeded_off_without_changing_existing_choices(self):
         existing=self.create(id=str(uuid.uuid4()))
@@ -2273,8 +2291,8 @@ class GroupChallengeAPI(unittest.TestCase):
                 responses[index]=self.clients[1].post(self.root,json=self.body)
         self.assertEqual([r.status_code for r in responses],[200,200])
         with db.connect() as c:
-            self.assertEqual(c.execute('SELECT count(*) AS n FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['n'],1)
-            self.assertEqual(c.execute('SELECT user_id FROM notifications WHERE group_id=%s',(self.gid,)).fetchall(),[{'user_id':self.ids[0]}])
+            self.assertEqual(c.execute('SELECT count(*) AS n FROM group_updates WHERE group_id=%s',(self.gid,)).fetchone()['n'],0)
+            self.assertEqual(c.execute("SELECT user_id FROM notifications WHERE group_id=%s AND kind='group_challenge'",(self.gid,)).fetchall(),[{'user_id':self.ids[0]}])
         self.assertEqual(self.clients[1].post(self.root,json=dict(self.body,title='Reused key')).status_code,409)
         for changes in [{'goal_target':0},{'goal_target':1.2},{'goal_unit':'km'},{'goal_sports':['bad']},
                         {'goal_start_date':'2030-03-21'},{'event_date':'2030-03-09'},{'title':' '},{'user_id':self.ids[0]}]:

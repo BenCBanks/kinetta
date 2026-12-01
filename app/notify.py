@@ -25,7 +25,7 @@ NOTICE_VISIBLE += " AND (n.kind<>'milestone' OR EXISTS(SELECT 1 FROM milestones 
 
 NOTICE_VISIBLE += " AND (n.challenge_id IS NULL OR EXISTS(SELECT 1 FROM challenges cq JOIN users cu ON cu.id=cq.user_id JOIN challenge_members cv ON cv.challenge_id=cq.id AND cv.user_id=n.user_id AND cv.status='active' JOIN challenge_members ca ON ca.challenge_id=cq.id AND ca.user_id=n.actor_id AND ca.status='active' WHERE cq.id=n.challenge_id AND NOT cu.needs_email_confirm AND cu.suspended_at IS NULL))"
 
-NOTICE_VISIBLE += " AND (n.group_id IS NULL OR (n.kind IN ('group_update','group_cheer','group_monday_recap') AND EXISTS(SELECT 1 FROM group_members gm WHERE gm.group_id=n.group_id AND gm.user_id=n.user_id AND gm.status='active' AND NOT gm.notifications_muted AND (n.kind<>'group_monday_recap' OR gm.monday_recap_enabled)) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=n.user_id AND b.blocked=n.actor_id) OR (b.user_id=n.actor_id AND b.blocked=n.user_id))) OR (n.kind='group_invite' AND EXISTS(SELECT 1 FROM group_friend_invites fi JOIN event_groups fg ON fg.id=fi.group_id WHERE fi.id=n.group_friend_invite_id AND fi.group_id=n.group_id AND fi.invitee_id=n.user_id AND fi.inviter_id=n.actor_id AND fi.status='pending' AND fi.expires_at>now() AND fg.closed_at IS NULL AND NOT fg.joining_closed AND NOT EXISTS(SELECT 1 FROM users iu WHERE iu.id=fi.invitee_id AND (iu.needs_email_confirm OR iu.suspended_at IS NOT NULL OR iu.password_change_expires IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM users ru WHERE ru.id=fi.inviter_id AND (ru.needs_email_confirm OR ru.suspended_at IS NOT NULL OR ru.password_change_expires IS NOT NULL)) AND EXISTS(SELECT 1 FROM group_members fm WHERE fm.group_id=fi.group_id AND fm.user_id=fi.inviter_id AND fm.status='active') AND (SELECT count(*) FROM group_members fm WHERE fm.group_id=fi.group_id AND fm.status='active')<"+str(MAX_MEMBERS)+" AND EXISTS(SELECT 1 FROM friendships fr WHERE fr.status='accepted' AND ((fr.requester=fi.inviter_id AND fr.addressee=fi.invitee_id) OR (fr.requester=fi.invitee_id AND fr.addressee=fi.inviter_id))) AND NOT EXISTS(SELECT 1 FROM group_members fm JOIN blocks b ON (b.user_id=n.user_id AND b.blocked=fm.user_id) OR (b.user_id=fm.user_id AND b.blocked=n.user_id) WHERE fm.group_id=fi.group_id AND fm.status='active'))))"
+NOTICE_VISIBLE += " AND (n.group_id IS NULL OR (n.kind IN ('group_update','group_cheer','group_monday_recap','group_challenge') AND EXISTS(SELECT 1 FROM group_members gm WHERE gm.group_id=n.group_id AND gm.user_id=n.user_id AND gm.status='active' AND NOT gm.notifications_muted AND (n.kind<>'group_monday_recap' OR gm.monday_recap_enabled)) AND (n.kind<>'group_challenge' OR EXISTS(SELECT 1 FROM group_challenges gc WHERE gc.id=n.group_challenge_id AND gc.group_id=n.group_id)) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=n.user_id AND b.blocked=n.actor_id) OR (b.user_id=n.actor_id AND b.blocked=n.user_id))) OR (n.kind='group_invite' AND EXISTS(SELECT 1 FROM group_friend_invites fi JOIN event_groups fg ON fg.id=fi.group_id WHERE fi.id=n.group_friend_invite_id AND fi.group_id=n.group_id AND fi.invitee_id=n.user_id AND fi.inviter_id=n.actor_id AND fi.status='pending' AND fi.expires_at>now() AND fg.closed_at IS NULL AND NOT fg.joining_closed AND NOT EXISTS(SELECT 1 FROM users iu WHERE iu.id=fi.invitee_id AND (iu.needs_email_confirm OR iu.suspended_at IS NOT NULL OR iu.password_change_expires IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM users ru WHERE ru.id=fi.inviter_id AND (ru.needs_email_confirm OR ru.suspended_at IS NOT NULL OR ru.password_change_expires IS NOT NULL)) AND EXISTS(SELECT 1 FROM group_members fm WHERE fm.group_id=fi.group_id AND fm.user_id=fi.inviter_id AND fm.status='active') AND (SELECT count(*) FROM group_members fm WHERE fm.group_id=fi.group_id AND fm.status='active')<"+str(MAX_MEMBERS)+" AND EXISTS(SELECT 1 FROM friendships fr WHERE fr.status='accepted' AND ((fr.requester=fi.inviter_id AND fr.addressee=fi.invitee_id) OR (fr.requester=fi.invitee_id AND fr.addressee=fi.inviter_id))) AND NOT EXISTS(SELECT 1 FROM group_members fm JOIN blocks b ON (b.user_id=n.user_id AND b.blocked=fm.user_id) OR (b.user_id=fm.user_id AND b.blocked=n.user_id) WHERE fm.group_id=fi.group_id AND fm.status='active'))))"
 
 NOTICE_VISIBLE += " AND (n.kind<>'activity_ready' OR EXISTS(SELECT 1 FROM activities own WHERE own.id=n.activity_id AND own.user_id=n.user_id))"
 
@@ -314,6 +314,7 @@ def summary_tick(now=None):
 
 # ---------- reading: the words are made here ----------
 _LIST = f"""SELECT n.id, n.kind, n.reaction_kind, n.created, n.read_at IS NOT NULL AS read, n.activity_id, n.dish_id, n.user_id,n.challenge_id,q.code AS challenge_code,n.group_friend_invite_id,
+             n.group_challenge_id,gc.title AS group_challenge_title,
              q.kind AS challenge_kind, q.target AS challenge_target, q.unit AS challenge_unit, q.start_day, q.end_day,
              n.group_id,g.title AS group_title,
              u.login::text AS login, {names.display_name_sql('u', 'n.user_id')} AS name, u.photo_v AS photo, recipient.name AS recipient_name,
@@ -323,7 +324,7 @@ _LIST = f"""SELECT n.id, n.kind, n.reaction_kind, n.created, n.read_at IS NOT NU
            FROM notifications n JOIN users u ON u.id = n.actor_id LEFT JOIN profile p ON p.user_id = n.user_id
            JOIN users recipient ON recipient.id=n.user_id LEFT JOIN milestone_state ms ON ms.user_id=n.user_id
            LEFT JOIN milestones m ON m.id=n.milestone_id AND m.user_id=n.user_id AND m.valid
-           LEFT JOIN activities a ON a.id = n.activity_id LEFT JOIN dishes d ON d.id = n.dish_id LEFT JOIN comments cm ON cm.id = n.comment_id LEFT JOIN challenges q ON q.id=n.challenge_id LEFT JOIN event_groups g ON g.id=n.group_id"""
+           LEFT JOIN activities a ON a.id = n.activity_id LEFT JOIN dishes d ON d.id = n.dish_id LEFT JOIN comments cm ON cm.id = n.comment_id LEFT JOIN challenges q ON q.id=n.challenge_id LEFT JOIN event_groups g ON g.id=n.group_id LEFT JOIN group_challenges gc ON gc.id=n.group_challenge_id"""
 
 
 def _words(r):
@@ -351,6 +352,9 @@ def _words(r):
         handle=notification_words.clean(r.get('login') or 'Someone',30)
         title=notification_words.clean(r.get('group_title') or 'a group',80)
         return f'@{handle} invited you to {title}', f"/groups/invites/{r['group_friend_invite_id']}"
+    if r['kind'] == 'group_challenge':
+        title=notification_words.clean(r.get('group_challenge_title') or 'a challenge',80)
+        return f'New challenge: {title}', f"/groups/{r['group_id']}/challenges/{r['group_challenge_id']}"
     if r['kind'] in {'group_update','group_cheer'}:
         who = notification_words.clean(r['name'],40)
         title = notification_words.clean(r.get('group_title') or 'your group',80)

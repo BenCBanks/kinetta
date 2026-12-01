@@ -2767,6 +2767,35 @@ MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS photo_upload_receipts_photo ON photo_upload_receipts(photo_id);
     """,
 
+    # 136: challenge-created notices link directly to their challenge, without a feed post.
+    """
+    ALTER TABLE notifications ADD COLUMN group_challenge_id uuid
+      REFERENCES group_challenges(id) ON DELETE CASCADE;
+    ALTER TABLE notifications DROP CONSTRAINT notifications_group_fields;
+    ALTER TABLE notifications ADD CONSTRAINT notifications_group_fields CHECK(
+      (group_id IS NULL AND group_update_id IS NULL AND group_week_start IS NULL
+        AND group_friend_invite_id IS NULL AND group_challenge_id IS NULL) OR
+      (group_id IS NOT NULL AND (
+        (kind='group_update' AND group_update_id IS NOT NULL AND group_week_start IS NULL
+          AND group_friend_invite_id IS NULL AND group_challenge_id IS NULL) OR
+        (kind='group_cheer' AND (group_update_id IS NOT NULL)<>(group_week_start IS NOT NULL)
+          AND group_friend_invite_id IS NULL AND group_challenge_id IS NULL) OR
+        (kind='group_monday_recap' AND group_update_id IS NULL AND group_week_start IS NOT NULL
+          AND group_friend_invite_id IS NULL AND group_challenge_id IS NULL) OR
+        (kind='group_invite' AND group_update_id IS NULL AND group_week_start IS NULL
+          AND group_friend_invite_id IS NOT NULL AND group_challenge_id IS NULL) OR
+        (kind='group_challenge' AND group_update_id IS NULL AND group_week_start IS NULL
+          AND group_friend_invite_id IS NULL AND group_challenge_id IS NOT NULL))));
+    ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check CHECK(
+      kind IN ('friend_request','friend_accepted','group_invite','cheer','comment','dish_shared',
+        'activity_ready','milestone','challenge_join','challenge_reminder','challenge_finished',
+        'monthly_summary','report','signup_admin','group_update','group_cheer','group_monday_recap',
+        'group_challenge') OR kind ~ '^monthly_summary:(month|year):[0-9]{4}(-[0-9]{2})?$'
+        OR kind ~ '^streak_reminder:[0-9]{4}-[0-9]{2}-[0-9]{2}$') NOT VALID;
+    CREATE UNIQUE INDEX notifications_group_challenge
+      ON notifications(user_id,group_challenge_id) WHERE kind='group_challenge';
+    """,
+
 ]
 
 

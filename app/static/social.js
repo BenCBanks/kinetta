@@ -1578,16 +1578,31 @@ function groupChallengeEditor(group,q,done){
     };
   },{flow:'new',keyboardAttached:true,focusContainer:true});
 }
+const GROUP_SPORT_NAMES={run:'Run',ride:'Ride',walk:'Walk',hike:'Hike',swim:'Swim',row:'Row',ski:'Ski',workout:'Workout',other:'Other'};
+function groupChallengeToday(zone){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),part=type=>parts.find(x=>x.type===type).value;return `${part('year')}-${part('month')}-${part('day')}`;}
+function groupChallengePeriod(q){
+  const today=groupChallengeToday(q.time_zone);
+  const start=groupDate(q.start_date,q.time_zone),range=q.end_date?`${start}–${groupDate(q.end_date,q.time_zone)}`:`Since ${start}`;
+  const sports=(q.sports||[]).length===Object.keys(GROUP_SPORT_NAMES).length?'All sports':(q.sports||[]).map(s=>GROUP_SPORT_NAMES[s]||s).join(', ');
+  if(q.ended_at){const ended=new Intl.DateTimeFormat(undefined,{timeZone:q.time_zone,month:'short',day:'numeric',year:'numeric'}).format(new Date(q.ended_at));return `Ended ${ended} · Started ${start} · ${sports}`;}
+  if(q.start_date>today)return `${q.end_date?`Starts ${start} · Ends ${groupDate(q.end_date,q.time_zone)}`:`Starts ${start}`} · ${sports}`;
+  return `${range}${q.end_date&&q.end_date<today?' · Ended':''} · ${sports}`;
+}
+function groupChallengeProgress(q){
+  const together=q.total!==undefined&&q.total!==null,value=together?q.total:q.your_total,target=Number(q.target),amount=`${groupNumber(value)} / ${groupAmount(target,q.unit)}${together?' together':''}`,ended=!!q.ended_at||!!(q.end_date&&q.end_date<groupChallengeToday(q.time_zone));
+  return `<section class="group-challenge-progress" aria-label="Challenge progress"><progress class="${ended?'is-ended':''}" max="${target||1}" value="${Math.min(target||1,Math.max(0,Number(value)||0))}" aria-label="${together?'Group':'Your'} progress" aria-valuetext="${esc(amount)}"></progress><strong>${together?'': 'You: '}${esc(amount)}</strong></section>`;
+}
 function groupChallengePage(el,group,q){
   const base='/api/groups/'+encodeURIComponent(group.id)+'/challenges',path=base+'/'+q.id;
   const reload=async()=>{invalidate(path);invalidate(base);invalidate('/api/groups/'+group.id);try{const [fresh,current]=await Promise.all([api(path),api('/api/groups/'+group.id)]);if(el.isConnected)groupChallengePage(el,current,fresh);}catch(error){if(el.isConnected)toast(error.message);}};
-  const legacy=q.legacy_goal?group:{},goal={...legacy,goal_type:q.metric,goal_target:q.target,goal_unit:q.unit,total:q.total,your_total:q.your_total,event_state:q.ended_at?'complete':legacy.event_state||'challenge'};
-  const roster={...group,sharing_level:q.share_total&&q.members.find(m=>m.username===App.me?.login)?.shares_total?'total_shared':'just_in',members:q.members.map(m=>({...m,photo:group.members.find(p=>p.username===m.username)?.photo,sharing_total_only:m.value===undefined}))};
-  el.innerHTML=`<div class="top">${backBtn('Group')}<span class="grow group-challenge-parent">${esc(group.title)}</span>${q.can_manage&&!q.ended_at?'<button type="button" class="icon-btn" data-challenge-options aria-label="Challenge options">'+svg('more')+'</button>':''}</div><header class="group-title"><h1>${esc(q.title)}</h1><p class="group-title-summary">${esc(GROUP_GOALS[q.metric])} · ${q.ended_at?'Ended':q.end_date?esc(groupDate(q.end_date,q.time_zone)):'No end date'}</p></header>${q.training_for?`<p class="group-training-for">Training for ${esc(q.training_for)}</p>`:''}${q.note?`<p class="group-note">${esc(q.note)}</p>`:''}${groupGoal(goal)}${q.legacy_goal&&group.event_state==='today'?'<section class="group-event-day card">Today’s the day</section>':q.legacy_goal&&group.event_state==='complete'?groupRecapCard(group):''}<section class="group-members-section"><h2>Members</h2><div class="card group-roster">${groupRoster({...roster,goal_unit:q.unit},true)}</div></section><label class="group-join-share"><span>Share my total</span><input type="checkbox" role="switch" data-challenge-sharing${q.share_total?' checked':''}></label>`;
+  const own=q.members?.find(m=>m.username===App.me?.login),effective=typeof own?.shares_total==='boolean',saved=typeof q.share_total==='boolean';
+  const roster={...group,sharing_level:own?.shares_total?'total_shared':'just_in',members:q.members.map(m=>({...m,photo:group.members.find(p=>p.username===m.username)?.photo,sharing_total_only:m.value===undefined}))};
+  const shareControl=saved&&effective?`<label class="group-join-share"><span class="group-share-copy">Share my total${q.share_total&&!own.shares_total?'<small>Activity sharing off</small>':''}</span><input type="checkbox" role="switch" data-challenge-sharing${q.share_total?' checked':''}></label>`:'<div class="group-join-share group-share-unavailable"><span>Sharing unavailable</span><button type="button" class="linkbtn" data-sharing-retry>Retry</button></div>';
+  el.innerHTML=`<div class="top"><button type="button" class="back" data-back aria-label="Back to ${esc(group.title)}">${svg('back')}<span class="vh">Back</span></button><h1 class="group-challenge-heading">${esc(q.title)}</h1>${q.can_manage&&!q.ended_at?'<button type="button" class="icon-btn" data-challenge-options aria-label="Challenge options">'+svg('more')+'</button>':''}</div><p class="group-challenge-summary">${esc(groupChallengePeriod(q))}</p>${groupChallengeProgress(q)}<section class="group-members-section"><h2>Members</h2><div class="group-roster">${groupRoster({...roster,goal_unit:q.unit},true)}</div></section>${shareControl}${q.training_for?`<p class="group-training-for">Training for ${esc(q.training_for)}</p>`:''}${q.note?`<p class="group-note">${esc(q.note)}</p>`:''}${q.legacy_goal&&group.event_state==='today'?'<section class="group-event-day card">Today’s the day</section>':q.legacy_goal&&group.event_state==='complete'?groupRecapCard(group):''}`;
   wireBack(el,new URLSearchParams(location.search).get('from')==='challenges'?'/me/challenges':'/groups/'+group.id);
   const recap=$('[data-group-recap-share]',el);if(recap)recap.onclick=()=>openGroupRecapShare(el,group,recap);
-  $('[data-challenge-sharing]',el).closest('label').insertAdjacentHTML('afterend',App.me?.share_achievements===false?'<p class="small muted">Totals are hidden while activity sharing is off in Settings.</p>':App.me?.share_achievements==null?'<p class="small muted">Activity sharing not confirmed.</p>':'');
-  const confirmation=SocialData.confirmSetting(el,{path,mask:()=>[$('[data-challenge-sharing]',el).closest('label'),$('.group-roster',el),$('[data-challenge-sharing]',el).closest('label').nextElementSibling],paint:fresh=>{
+  $('[data-sharing-retry]',el)?.addEventListener('click',reload);
+  const confirmation=SocialData.confirmSetting(el,{path,mask:()=>[$('[data-challenge-sharing]',el)?.closest('label'),$('.group-roster',el),$('.group-challenge-progress',el)],paint:fresh=>{
     if(typeof fresh?.share_total!=='boolean')throw Error('Sharing unavailable');invalidate('/api/groups');groupChallengePage(el,group,fresh);
   }});
   $('[data-challenge-sharing]',el).onchange=event=>confirmation.save(path+'/sharing',json('POST',{share_total:event.currentTarget.checked}));

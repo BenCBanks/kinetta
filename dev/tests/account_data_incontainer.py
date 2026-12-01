@@ -123,7 +123,7 @@ TABLE_REVIEW = {
     'milestone_state': ('export:milestone_state', 'user_id generation processed fresh baseline_at changed next_check last_push_day'),
     'milestones': ('export:milestones', 'id user_id code kind title rank activity_id day occurred details garmin_source silent valid seen_at shared_at created'),
     'native_push_devices': ('exclude:credentials', 'token environment user_id session_hash created'),
-    'notifications': ('export:notifications', 'id user_id kind actor_id activity_id dish_id comment_id created read_at reaction_kind cancelled milestone_id challenge_id push_pending group_id group_update_id group_week_start group_friend_invite_id'),
+    'notifications': ('export:notifications', 'id user_id kind actor_id activity_id dish_id comment_id created read_at reaction_kind cancelled milestone_id challenge_id push_pending group_id group_update_id group_week_start group_friend_invite_id group_challenge_id'),
     'nutrition_checkins': ('export:nutrition_checkins', 'id user_id week state data baseline created updated acted_at'),
     'pans': ('export:pans', 'id user_id name grams created'),
     'personal_notification_attempts': ('export:personal_notification_attempts', 'user_id kind period attempted_at delivered'),
@@ -373,7 +373,7 @@ class AccountData(unittest.TestCase):
                         add(uid,'group_weekly_reactions','group_weekly_reactions',dict(group_id=groups[uid],week_start=week,kind=('fire','clap','heart')[i],created=stamp),private)
                         add(uid,'achievement_moment_reactions','achievement_moment_reactions',dict(owner_id=peer,week_start=week,kind=('fire','clap','heart')[i],created=stamp),private)
                         activity=seed('activities',{**private,'sport':'run','name':'Exact run '+str(i),'start_time':stamp,'source':'manual'})['id']
-                        add(uid,'notifications','notifications',dict(id=generated,kind='comment',activity_id=activity,dish_id=None,comment_id=None,created=stamp,read_at=stamp,reaction_kind=None,milestone_id=None,challenge_id=None,group_id=None,group_update_id=None,group_week_start=None,group_friend_invite_id=None),{**private,'actor_id':peer})
+                        add(uid,'notifications','notifications',dict(id=generated,kind='comment',activity_id=activity,dish_id=None,comment_id=None,created=stamp,read_at=stamp,reaction_kind=None,milestone_id=None,challenge_id=None,group_id=None,group_update_id=None,group_week_start=None,group_friend_invite_id=None,group_challenge_id=None),{**private,'actor_id':peer})
                         add(uid,'meal_reminder_attempts','meal_reminder_attempts',dict(day=day,meal=('breakfast','lunch','dinner')[i],attempted_at=stamp,delivered=i),private)
                         upload=str(uuid.uuid4())
                         add(uid,'strava_uploads','strava_uploads',dict(id=upload,size=20+i,received=10+i,state='uploading',audience=None,cursor=i,preview={'added':i,'already_here':i+1,'unreadable':i+2},result={'added':i+3,'already_here':i+4,'unreadable':i+5},error_code=None,created=stamp,updated=stamp,expires=end),{**private,'sha256':str(i)*64})
@@ -514,6 +514,7 @@ class AccountData(unittest.TestCase):
                     incoming=c.execute("INSERT INTO comments(activity_id,user_id,text) VALUES(%s,%s,'OTHER_INCOMING_PRIVATE_COMMENT') RETURNING id",(activities[me],other)).fetchone()['id']
                     kept_comment=c.execute("INSERT INTO comments(activity_id,user_id,text) VALUES(%s,%s,'OTHER_UNRELATED_COMMENT') RETURNING id",(activities[other],other)).fetchone()['id']
                     c.execute("INSERT INTO notifications(user_id,kind,actor_id,activity_id,comment_id) VALUES(%s,'comment',%s,%s,%s)",(me,other,activities[me],incoming))
+                    c.execute("INSERT INTO notifications(user_id,kind,actor_id,group_id,group_challenge_id) VALUES(%s,'group_challenge',%s,%s,%s)",(me,other,group,challenge))
                     moderation=c.execute("INSERT INTO admin_audit(actor_id,action,target) VALUES(%s,'PRIVATE_MODERATION_SENTINEL',%s) RETURNING id",(moderator,str(me))).fetchone()['id']
                     c.execute("UPDATE admin_data_requests SET actor_id=%s,completed_by=%s WHERE id=%s",(moderator,moderator,request))
                     c.execute("INSERT INTO api_requests(user_id,method,route,status,duration_ms,channel,request_id) SELECT %s,'GET','/api/food/entries',200,1,'web',gen_random_uuid() FROM generate_series(1,620)",(me,))
@@ -553,6 +554,8 @@ class AccountData(unittest.TestCase):
                     self.assertEqual(len(records('api_requests')),620,'All pages of a >500-row streaming export are kept')
                     self.assertEqual(records('coach_proposals')[0]['payload']['candidate']['after'],'12 km')
                     self.assertEqual(records('recipes')[0]['items'][0]['per100'],{'kcal':200})
+                    challenge_notice=next(row for row in records('notifications') if row['kind']=='group_challenge')
+                    self.assertEqual(challenge_notice['group_challenge_id'],str(challenge),'challenge notice destination data is included in the owner export')
                     self.assertEqual(records('strava_uploads')[0]['preview'],{'added':2,'already_here':1,'unreadable':0})
                     self.assertNotIn('actor_id',records('notifications')[0])
                     self.assertNotIn('actor_id',records('support_requests')[0])
