@@ -179,7 +179,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    assert.deepEqual(groupDateChanges,[{event_date:'2026-11-14'},{event_date:null}]);assert.equal(ongoingState().updates[0].reactions.clap,1,'date edits preserve updates');assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
   }
   async function challengeGoalJourney(theme,width=390,height=844,edit=false){
-   const {context,page,errors}=await open(theme,width,'none','none',false,height),posts=[],sports=['run','ride','walk','hike','swim','row','ski','workout','other'];
+   const {context,page,errors}=await open(theme,width,'none','none',false,height),posts=[],sports=['run','ride','walk','hike','swim','row','ski','workout','other'];let createAttempts=0,failRefresh=false;
    if(edit)await context.route('**/api/groups/'+idThree+'/challenges/'+idThree,route=>{
     const method=route.request().method();
     if(method==='GET')return route.fulfill({json:{...challengeFixture({...three,goal_sports:sports}),id:idThree,legacy_goal:false,start_date:'2026-11-01',end_date:'2026-11-30'}});
@@ -187,33 +187,44 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
     return route.fallback();
    });
    else await context.route('**/api/groups/'+idThree+'/challenges',route=>{
-    if(route.request().method()==='POST'){const body=route.request().postDataJSON();posts.push(body);return route.fulfill({json:[challengeFixture(three)]});}
+    if(route.request().method()==='POST'){const body=route.request().postDataJSON();posts.push(body);createAttempts++;if(createAttempts===1)return route.fulfill({status:503,json:{detail:'Fictional temporary failure'}});failRefresh=true;return route.fulfill({json:{...challengeFixture(three),id:body.id}});}
     return route.fallback();
    });
+   if(!edit)await context.route('**/api/groups/'+idThree,route=>failRefresh&&route.request().method()==='GET'?route.fulfill({status:503,json:{detail:'Fictional refresh failure'}}):route.fallback());
    if(edit){await page.goto(base+challengeUrl(idThree));await page.locator('[data-challenge-options]').click();await page.locator('[data-challenge-edit]').click();}
    else{await page.goto(base+groupUrl(idThree));await page.locator('[data-group-add-challenge]').click();}
    const form=page.locator('.group-challenge-form');await form.waitFor();if(!edit)await form.locator('[name=title]').fill('Fictional monthly miles');
-   await form.locator('[data-challenge-goal]').click();await page.locator('.group-goal-sheet').waitFor();assert.equal(await page.locator('.scrim').count(),2,'Goal opens above the intact editor');
-   if(!edit)await page.locator('[data-goal-type="sessions"]').click();
-   await page.locator('[data-goal-target]').fill(edit?'120':'12');await page.locator('[data-goal-choose]').click();await page.locator('[data-goal-sport-list]').waitFor({state:'visible'});
-   await page.locator('[data-goal-sport-list] input[value="run"]').uncheck();await page.locator('[data-goal-sport-list] input[value="swim"]').uncheck();
-   await page.locator('[data-goal-target]').focus();const keyboardHeight=height<700?240:280;
-   await page.evaluate(kb=>{Object.defineProperty(window,'KinettaKeyboard',{configurable:true,value:{height:kb}});window.dispatchEvent(new Event('kinetta:keyboard'));},keyboardHeight);
-   const done=page.locator('[data-group-goal-done]');await done.scrollIntoViewIfNeeded();
-   const hit=await done.evaluate(button=>{const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y),probe=document.createElement('div');probe.style.cssText='position:fixed;padding-bottom:env(safe-area-inset-bottom)';document.body.append(probe);const safeBottom=parseFloat(getComputedStyle(probe).paddingBottom)||0;probe.remove();const nav=document.querySelector('nav.tabs')?.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,hit:top===button||button.contains(top),safeBottom,navTop:nav?.top??null,keyboardHeight:window.KinettaKeyboard?.height||0};});
-   assert(hit.hit&&hit.width>=44&&hit.height>=44,`Done has a usable hit target at ${width}x${height} ${theme}: ${JSON.stringify(hit)}`);
-   assert(hit.bottom<=height-hit.safeBottom-hit.keyboardHeight+1,`Done stays above the home/keyboard inset at ${width}x${height} ${theme}: ${JSON.stringify(hit)}`);
-   assert(hit.navTop===null||hit.bottom<=hit.navTop||hit.top>height-hit.safeBottom,`Done does not sit under the tab bar at ${width}x${height} ${theme}: ${JSON.stringify(hit)}`);
-   await done.click();await page.locator('.group-goal-sheet').waitFor({state:'detached'});assert.equal(await page.locator('.scrim').count(),1,'Done returns to the intact editor');
-   await page.evaluate(()=>{window.KinettaKeyboard.height=0;window.dispatchEvent(new Event('kinetta:keyboard'));});
-   if(!edit)assert.equal(await form.locator('[name=title]').inputValue(),'Fictional monthly miles');
+   await form.locator('[data-expand="goal"]').click();assert.equal(await page.locator('.scrim').count(),1,'Goal expands inline without stacking a sheet');
+   await page.locator('[data-type="sessions"]').click();await form.locator('[name=goal_target]').fill('1.5');await form.evaluate(el=>el.requestSubmit());
+   assert.equal(await form.locator('.group-challenge-errors').innerText(),'Enter a whole number.');assert.equal(await form.locator('[name=goal_target]').evaluate(el=>document.activeElement===el),true,'whole-number errors focus Target');
+   await form.locator('[name=goal_target]').fill(edit?'120':'12');assert.equal(await form.getByRole('button',{name:'Done'}).count(),0,'the inline editor has no sports Done action');
+   const submit=page.locator('.group-challenge-footer button[type=submit]');
+   if(height<700){await form.locator('[name=goal_target]').focus();await page.evaluate(kb=>{Object.defineProperty(window,'KinettaKeyboard',{configurable:true,value:{height:kb}});window.dispatchEvent(new Event('kinetta:keyboard'));},240);
+    const openHit=await challengeSubmitHit(submit,height);assert(openHit.hit&&openHit.bottom<=height-openHit.keyboardHeight-openHit.safeBottom+1,`Submit remains reachable with keyboard up at ${width}x${height} ${theme}: ${JSON.stringify(openHit)}`);
+   }
+   await form.locator('[data-expand="sports"]').click();assert.equal(await page.locator('.scrim').count(),1,'Sports stays in the same sheet');assert.equal(await form.locator('[name=title]').inputValue(),edit?'Fictional Trail Group':'Fictional monthly miles');
+   await page.evaluate(()=>{if(window.KinettaKeyboard){window.KinettaKeyboard.height=0;window.dispatchEvent(new Event('kinetta:keyboard'));}});
+   await form.locator('.group-sport-grid input[value="run"]').uncheck();await form.locator('.group-sport-grid input[value="swim"]').uncheck();
+   const other= form.locator('.group-sport-grid input[value="other"]');await other.scrollIntoViewIfNeeded();await other.uncheck();await other.check();
+   const downHit=await challengeSubmitHit(submit,height);assert(downHit.hit&&downHit.width>=44&&downHit.height>=44&&downHit.bottom<=height-downHit.safeBottom+1,`Submit is visible and hit-testable at ${width}x${height} ${theme}: ${JSON.stringify(downHit)}`);
+   assert(downHit.hit,`Submit remains on top and hit-testable above the sheet contents at ${width}x${height} ${theme}: ${JSON.stringify(downHit)}`);
+   if(width===390||width===375)await capture(page,`group-challenge-editor-sports-${width}-${theme}`,null,{fullPage:false});
    const expectedSports=sports.filter(sport=>!['run','swim'].includes(sport));
-   await form.locator('[name=goal_start_date]').fill('2026-11-07');await form.locator('[name=event_date]').fill('2026-11-30');assert(await form.locator('[data-challenge-clear-date]').isVisible());
-   await form.locator('[data-challenge-clear-date]').click();assert.equal(await form.locator('[name=event_date]').inputValue(),'');assert(await form.locator('[data-challenge-clear-date]').isHidden());
-   await form.locator('button[type=submit]').click();await form.waitFor({state:'detached'});
-   assert.equal(posts.length,1);if(!edit)assert.equal(posts[0].title,'Fictional monthly miles');assert.deepEqual(posts[0].goal_sports,expectedSports);assert.equal(posts[0].goal_target,edit?120:12);assert.equal(posts[0].goal_start_date,'2026-11-07');assert.equal(posts[0].event_date,null);assert.deepEqual(errors,[]);
+   await form.locator('[data-expand="goal_start_date"]').click();await form.locator('[name=goal_start_date]').fill('2026-11-14');
+   await form.locator('[data-expand="event_date"]').click();await form.locator('[name=event_date]').fill('2026-11-13');form.evaluate(el=>el.requestSubmit());
+   assert.equal(await form.locator('.group-challenge-errors').innerText(),'End must be on or after start.');assert.equal(await form.locator('[name=event_date]').evaluate(el=>document.activeElement===el),true,'date errors focus Ends');
+   await form.locator('[data-expand="goal_start_date"]').click();await form.locator('[name=goal_start_date]').fill('2026-11-07');
+   await form.locator('[data-expand="event_date"]').click();await form.locator('[name=event_date]').fill('2026-11-30');assert.notEqual(await form.locator('[data-summary="event_date"]').innerText(),'None');
+   await form.locator('[data-expand="event_date"]').click();await form.locator('[data-no-end]').click();assert.equal(await form.locator('[name=event_date]').inputValue(),'');
+   if(height<700){await form.locator('[name=goal_target]').focus();await page.evaluate(()=>{window.KinettaKeyboard.height=240;window.dispatchEvent(new Event('kinetta:keyboard'));});const finalHit=await challengeSubmitHit(submit,height);assert(finalHit.hit&&finalHit.bottom<=height-finalHit.keyboardHeight-finalHit.safeBottom+1,`Final action remains usable with keyboard open at ${width}x${height} ${theme}: ${JSON.stringify(finalHit)}`);await submit.click();await page.evaluate(()=>document.querySelector('.group-challenge-form').requestSubmit());}
+   else await page.evaluate(()=>{const form=document.querySelector('.group-challenge-form');form.requestSubmit();form.requestSubmit();});
+   if(!edit){await page.getByRole('button',{name:'Retry',exact:true}).waitFor();assert.equal(posts.length,1);if(height<700){const retryHit=await challengeSubmitHit(submit,height);assert(retryHit.hit&&retryHit.bottom<=height-retryHit.keyboardHeight-retryHit.safeBottom+1,`Retry remains reachable with keyboard open at ${width}x${height} ${theme}`);}await submit.click();await form.locator('[data-refresh]').waitFor();assert.match(await form.locator('.group-challenge-errors').innerText(),/Challenge created\. Couldn't refresh the group\./);failRefresh=false;await form.locator('[data-refresh]').click();}
+   await form.waitFor({state:'detached'});
+   assert.equal(posts.length,edit?1:2);if(!edit)assert.deepEqual(posts[1],posts[0],'ambiguous retry keeps the exact payload and request UUID');
+   const posted=posts.at(-1);if(!edit)assert.equal(posted.title,'Fictional monthly miles');assert.deepEqual(posted.goal_sports,expectedSports);assert.equal(posted.goal_type,'sessions');assert.equal(posted.goal_target,edit?120:12);assert.equal(posted.goal_start_date,'2026-11-07');assert.equal(posted.event_date,null);assert.equal(posted.note,edit?'Fictional event weekend':'');assert.equal(posted.training_for,edit?'Spring goal':'');assert.deepEqual(errors,[]);
    await context.close();contexts.splice(contexts.indexOf(context),1);
   }
+  async function challengeSubmitHit(button,height){return button.evaluate(el=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y),probe=document.createElement('div');probe.style.cssText='position:fixed;padding-bottom:env(safe-area-inset-bottom)';document.body.append(probe);const safeBottom=parseFloat(getComputedStyle(probe).paddingBottom)||0;probe.remove();const nav=document.querySelector('nav.tabs')?.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,hit:hit===el||el.contains(hit),safeBottom,navTop:nav?.top??null,keyboardHeight:window.KinettaKeyboard?.height||0};});}
   async function groupUpdatesJourney(){
    const {context,page,errors,postedUpdates,updatesState}=await open('light');await page.clock.setFixedTime(GROUP_UPDATE_NOW);await page.goto(base+groupUrl(idUpdates));await page.locator('#group-panel-updates').waitFor();await page.locator('.group-updates').waitFor();
    await page.locator('#group-update-text').fill(newUpdateText);await page.locator('.group-update-form button[type=submit]').click();await page.locator('[data-group-update="7003"]').waitFor();
