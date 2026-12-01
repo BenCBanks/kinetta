@@ -128,7 +128,7 @@
 .recap-share-controls .recap-periods{margin:0}
 .recap-share-controls .recap-period-nav{margin:0}
 .recap-share-controls .recap-options legend{margin-bottom:0}
-.recap-share-controls .recap-options>div{gap:0 8px}
+.recap-share-controls .recap-options>div{gap:8px}
 .recap-share-controls [data-recap-option]{min-height:44px;height:44px;padding:4px 0}
 .recap-share-controls [data-recap-option]>span{min-height:36px;height:36px;padding:0 8px}
 .recap-share-controls [data-recap-option][aria-disabled=true]>span{color:var(--tx3);border-style:dashed}
