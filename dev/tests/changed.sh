@@ -316,6 +316,11 @@ run_ui() {
       # This suite covers both engines; quick shards otherwise install Chromium only.
       if [[ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ]]; then "$browser/.bin/playwright" install webkit; else "$browser/.bin/playwright" install --with-deps webkit; fi
       NODE_PATH="$browser" node "dev/tests/$1" ;;
+    groups_ui.cjs)
+      # Group challenge creation depends on nested sheets, so exercise its phone flow in WebKit too.
+      if [[ -n "${PLAYWRIGHT_BROWSERS_PATH:-}" ]]; then "$browser/.bin/playwright" install webkit; else "$browser/.bin/playwright" install --with-deps webkit; fi
+      NODE_PATH="$browser" node "dev/tests/$1"
+      UI_BROWSER=webkit KINETTA_GROUP_CHALLENGE_CREATE_ONLY=1 NODE_PATH="$browser" node "dev/tests/$1" ;;
     inline_reactions_ui.cjs) PHASE=after NODE_PATH="$browser" node "dev/tests/$1" ;;
     weight_progress_ui.cjs) PHASE=after NODE_PATH="$browser" node "dev/tests/$1" ;;
     *) NODE_PATH="$browser" node "dev/tests/$1" ;;

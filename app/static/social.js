@@ -1576,7 +1576,7 @@ function groupChallengeEditor(group,q,done){
       const data={title:form.elements.title.value.trim(),...draft,time_zone:q?.time_zone||group.time_zone,goal_start_date:form.elements.goal_start_date.value,event_date:end.value||null,note:q?.note||'',training_for:q?.training_for||''};
       try{await api(q?base+'/'+id:base,json(q?'PUT':'POST',{...data,...(q?{}:{id})}));if(!body.isConnected)return;close();invalidate(base);done();}catch(error){if(body.isConnected){toast(error.message);button.disabled=false;}}
     };
-  },{keyboardAttached:true,focusContainer:true});
+  },{flow:'new',keyboardAttached:true,focusContainer:true});
 }
 function groupChallengePage(el,group,q){
   const base='/api/groups/'+encodeURIComponent(group.id)+'/challenges',path=base+'/'+q.id;

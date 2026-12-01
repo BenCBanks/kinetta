@@ -1,9 +1,10 @@
 // Fictional people groups and per-challenge progress; legacy recap, invites and updates stay covered.
 'use strict';
-const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const base=process.env.KINETTA_URL||'http://localhost:8798',shots=process.env.KINETTA_SHOTS;
 const GROUP_UPDATE_CLOCK=require('../screenshots/fixture-time.json'),GROUP_UPDATE_NOW=new Date(GROUP_UPDATE_CLOCK.instant),GROUP_UPDATE_TODAY=(()=>{const parts=new Intl.DateTimeFormat('en-US',{timeZone:GROUP_UPDATE_CLOCK.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(GROUP_UPDATE_NOW),part=type=>parts.find(value=>value.type===type)?.value;return`${part('year')}-${part('month')}-${part('day')}`;})(),GROUP_UPDATES_ONLY=process.env.KINETTA_GROUPS_UPDATES_ONLY==='1',GROUP_LIST_ONLY=process.env.KINETTA_GROUPS_LIST_ONLY==='1',GROUP_LOADING_ONLY=process.env.KINETTA_GROUP_LOADING_ONLY==='1',GROUP_DETAIL_ONLY=process.env.KINETTA_GROUPS_DETAIL_ONLY==='1',GROUP_INVITE_ONLY=process.env.KINETTA_GROUPS_INVITE_ONLY==='1',GROUP_HOME_EMPTY_ONLY=process.env.KINETTA_GROUPS_HOME_EMPTY_ONLY==='1';
 const GROUP_PICKER_ONLY=process.env.KINETTA_GROUPS_PICKER_ONLY==='1';
+const GROUP_CHALLENGE_CREATE_ONLY=process.env.KINETTA_GROUP_CHALLENGE_CREATE_ONLY==='1';
 const newUpdateText='Alex has the trail notes.';
 const token='0123456789abcdef0123456789abcdef',idEmpty='00000000-0000-4000-8000-000000000001',idTwo='00000000-0000-4000-8000-000000000002',idThree='00000000-0000-4000-8000-000000000004',idFull='00000000-0000-4000-8000-000000000050',idLongGoal='00000000-0000-4000-8000-000000000003',idLongOwnGoal='00000000-0000-4000-8000-000000000005',idSix='00000000-0000-4000-8000-000000000006',idTen='00000000-0000-4000-8000-000000000010';
 const friendInviteId='4301',idUpdates='00000000-0000-4000-8000-000000000011',idEventDay='00000000-0000-4000-8000-000000000012',idRecap='00000000-0000-4000-8000-000000000013',idOngoing='00000000-0000-4000-8000-000000000014',idDetail='00000000-0000-4000-8000-000000000017',idEscaped='00000000-0000-4000-8000-000000000018';
@@ -48,9 +49,9 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
  finally{if(hideChrome)await page.evaluate(()=>document.querySelectorAll('[data-capture-visibility]').forEach(node=>{node.style.visibility=node.dataset.captureVisibility;delete node.dataset.captureVisibility;}));}
 }
 (async()=>{
- const browser=await chromium.launch(),contexts=[];
- async function open(theme,width=390,stripState='none',groupListState='none',holdGroupList=GROUP_LOADING_ONLY){
-  const context=await browser.newContext({viewport:{width,height:844},colorScheme:theme,serviceWorkers:'block',isMobile:true,hasTouch:true,timezoneId:GROUP_UPDATE_CLOCK.timezone});contexts.push(context);
+ let browser=await (process.env.UI_BROWSER==='webkit'?webkit:chromium).launch();const contexts=[];
+ async function open(theme,width=390,stripState='none',groupListState='none',holdGroupList=GROUP_LOADING_ONLY,height=844){
+  const context=await browser.newContext({viewport:{width,height},colorScheme:theme,serviceWorkers:'block',isMobile:true,hasTouch:true,timezoneId:GROUP_UPDATE_CLOCK.timezone});contexts.push(context);
   const login=await context.request.post(base+'/api/login',{headers:{Origin:base},data:{login:'alex',password:'blue kettle morning run'}});assert.equal(login.status(),200,'isolated demo account login');
     const postedGroups=[],linkJoinPosts=[],friendJoinPosts=[],friendDeclines=[],postedUpdates=[],groupPreferences=[],stripPosts=[],groupDateChanges=[],planSaves=[],groupList=groupListState==='list'?[{...ongoingGroup,title:'Fictional trail club'}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000015',title:'Morning miles group',event_date:'2026-12-31',weeks_to_event:8,event_state:'upcoming',training_for:'Marathon',total:214}, {...ongoingGroup,id:'00000000-0000-4000-8000-000000000016',title:'Weekend movement'}]:groupListState==='ongoing'?[ongoingGroup]:[],updateCheers=[{login:'fictional_member',name:'Fictional member',photo:false,kind:'clap'}];let updateReactionPeopleReads=0,stripData={...stripFixtures[stripState]},updatesState={...updatesGroup,monday_recap_enabled:false,monday_recap:null,updates:updatesGroup.updates.map(row=>({...row}))},ongoingState={...ongoingGroup,updates:ongoingGroup.updates.map(row=>({...row}))};
   let releaseGroupList,markGroupListStarted,markGroupListLoaded;const groupListGate=new Promise(resolve=>releaseGroupList=resolve),groupListStarted=new Promise(resolve=>markGroupListStarted=resolve),groupListLoaded=new Promise(resolve=>markGroupListLoaded=resolve);
@@ -177,7 +178,61 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    await edit();assert.equal(await date.inputValue(),'2026-11-14');await remove.click();await page.locator('.group-challenge-form button[type=submit]').click();await page.locator('.group-goal-period').waitFor();
    assert.deepEqual(groupDateChanges,[{event_date:'2026-11-14'},{event_date:null}]);assert.equal(ongoingState().updates[0].reactions.clap,1,'date edits preserve updates');assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
   }
+  async function challengeGoalJourney(theme,width=390,height=844,edit=false){
+   const {context,page,errors}=await open(theme,width,'none','none',false,height),posts=[],sports=['run','ride','walk','hike','swim','row','ski','workout','other'];
+   if(edit)await context.route('**/api/groups/'+idThree+'/challenges/'+idThree,route=>{
+    const method=route.request().method();
+    if(method==='GET')return route.fulfill({json:{...challengeFixture({...three,goal_sports:sports}),id:idThree,legacy_goal:false,start_date:'2026-11-01',end_date:'2026-11-30'}});
+    if(method==='PUT'){posts.push(route.request().postDataJSON());return route.fulfill({json:{...challengeFixture(three),id:idThree}});}
+    return route.fallback();
+   });
+   else await context.route('**/api/groups/'+idThree+'/challenges',route=>{
+    if(route.request().method()==='POST'){const body=route.request().postDataJSON();posts.push(body);return route.fulfill({json:[challengeFixture(three)]});}
+    return route.fallback();
+   });
+   if(edit){await page.goto(base+challengeUrl(idThree));await page.locator('[data-challenge-options]').click();await page.locator('[data-challenge-edit]').click();}
+   else{await page.goto(base+groupUrl(idThree));await page.locator('[data-group-add-challenge]').click();}
+   const form=page.locator('.group-challenge-form');await form.waitFor();if(!edit)await form.locator('[name=title]').fill('Fictional monthly miles');
+   await form.locator('[data-challenge-goal]').click();await page.locator('.group-goal-sheet').waitFor();assert.equal(await page.locator('.scrim').count(),2,'Goal opens above the intact editor');
+   if(!edit)await page.locator('[data-goal-type="sessions"]').click();
+   await page.locator('[data-goal-target]').fill(edit?'120':'12');await page.locator('[data-goal-choose]').click();await page.locator('[data-goal-sport-list]').waitFor({state:'visible'});
+   await page.locator('[data-goal-sport-list] input[value="run"]').uncheck();await page.locator('[data-goal-sport-list] input[value="swim"]').uncheck();
+   await page.locator('[data-goal-target]').focus();const keyboardHeight=height<700?240:280;
+   await page.evaluate(kb=>{Object.defineProperty(window,'KinettaKeyboard',{configurable:true,value:{height:kb}});window.dispatchEvent(new Event('kinetta:keyboard'));},keyboardHeight);
+   const done=page.locator('[data-group-goal-done]');await done.scrollIntoViewIfNeeded();
+   const hit=await done.evaluate(button=>{const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,top=document.elementFromPoint(x,y),probe=document.createElement('div');probe.style.cssText='position:fixed;padding-bottom:env(safe-area-inset-bottom)';document.body.append(probe);const safeBottom=parseFloat(getComputedStyle(probe).paddingBottom)||0;probe.remove();const nav=document.querySelector('nav.tabs')?.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,hit:top===button||button.contains(top),safeBottom,navTop:nav?.top??null,keyboardHeight:window.KinettaKeyboard?.height||0};});
+   assert(hit.hit&&hit.width>=44&&hit.height>=44,`Done has a usable hit target at ${width}x${height} ${theme}: ${JSON.stringify(hit)}`);
+   assert(hit.bottom<=height-hit.safeBottom-hit.keyboardHeight+1,`Done stays above the home/keyboard inset at ${width}x${height} ${theme}: ${JSON.stringify(hit)}`);
+   assert(hit.navTop===null||hit.bottom<=hit.navTop||hit.top>height-hit.safeBottom,`Done does not sit under the tab bar at ${width}x${height} ${theme}: ${JSON.stringify(hit)}`);
+   await done.click();await page.locator('.group-goal-sheet').waitFor({state:'detached'});assert.equal(await page.locator('.scrim').count(),1,'Done returns to the intact editor');
+   await page.evaluate(()=>{window.KinettaKeyboard.height=0;window.dispatchEvent(new Event('kinetta:keyboard'));});
+   if(!edit)assert.equal(await form.locator('[name=title]').inputValue(),'Fictional monthly miles');
+   const expectedSports=sports.filter(sport=>!['run','swim'].includes(sport));
+   await form.locator('[name=goal_start_date]').fill('2026-11-07');await form.locator('[name=event_date]').fill('2026-11-30');assert(await form.locator('[data-challenge-clear-date]').isVisible());
+   await form.locator('[data-challenge-clear-date]').click();assert.equal(await form.locator('[name=event_date]').inputValue(),'');assert(await form.locator('[data-challenge-clear-date]').isHidden());
+   await form.locator('button[type=submit]').click();await form.waitFor({state:'detached'});
+   assert.equal(posts.length,1);if(!edit)assert.equal(posts[0].title,'Fictional monthly miles');assert.deepEqual(posts[0].goal_sports,expectedSports);assert.equal(posts[0].goal_target,edit?120:12);assert.equal(posts[0].goal_start_date,'2026-11-07');assert.equal(posts[0].event_date,null);assert.deepEqual(errors,[]);
+   await context.close();contexts.splice(contexts.indexOf(context),1);
+  }
+  async function groupUpdatesJourney(){
+   const {context,page,errors,postedUpdates,updatesState}=await open('light');await page.clock.setFixedTime(GROUP_UPDATE_NOW);await page.goto(base+groupUrl(idUpdates));await page.locator('#group-panel-updates').waitFor();await page.locator('.group-updates').waitFor();
+   await page.locator('#group-update-text').fill(newUpdateText);await page.locator('.group-update-form button[type=submit]').click();await page.locator('[data-group-update="7003"]').waitFor();
+   assert.equal(postedUpdates[0].text,newUpdateText);assert.equal(updatesState().updates[0].created,GROUP_UPDATE_NOW.toISOString(),'the new update returns the shared fixture instant');assert.equal(await page.locator('[data-group-update="7003"] p').innerText(),newUpdateText);
+   const expectedTime=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:GROUP_UPDATE_CLOCK.timezone}).format(GROUP_UPDATE_NOW);
+   assert.equal(await page.locator('[data-group-update="7003"] .group-update-head .ph-txt small').innerText(),`Today at ${expectedTime}`,'the update timestamp uses the shared fixture instant and timezone');assert.deepEqual(errors,[]);
+   await context.close();contexts.splice(contexts.indexOf(context),1);console.log('Group update fixed-clock Today label and post PASS');
+  }
+  if(GROUP_CHALLENGE_CREATE_ONLY){
+   const engines=process.env.UI_BROWSER==='both'?['chromium','webkit']:[process.env.UI_BROWSER==='webkit'?'webkit':'chromium'];let active=process.env.UI_BROWSER==='webkit'?'webkit':'chromium';
+   for(const engine of engines){if(engine!==active){await browser.close();browser=await webkit.launch();active=engine;}
+    if(GROUP_UPDATES_ONLY&&engine==='chromium')await groupUpdatesJourney();
+    for(const theme of ['light','dark'])for(const [width,height] of [[390,844],[375,667]]){await challengeGoalJourney(theme,width,height,false);await challengeGoalJourney(theme,width,height,true);}
+   }
+   if(GROUP_UPDATES_ONLY)return;
+   console.log(`Group challenge Goal/date/save Add/Edit ${engines.join('+')} 390x844/375x667 light/dark PASS`);return;
+  }
   if(process.env.KINETTA_GROUPS_DATE_ONLY==='1'){for(const theme of ['light','dark'])await eventDateJourney(theme);console.log('Group end date native row: unset/set/remove/save and preservation390 light/dark PASS');return;}
+  for(const theme of ['light','dark'])await challengeGoalJourney(theme);
   async function checkCreateRetry(theme){
    const {context,page,errors}=await open(theme);const attempts=[];
    await context.route('**/api/groups/people',async route=>{const body=route.request().postDataJSON();attempts.push(body);
@@ -262,14 +317,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
     assert.equal(await page.locator('.group-goal-plan-link').getAttribute('href'),`/plan?new=1&race_day=${detailGroup.event_date}`);assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)));assert.deepEqual(errors,[]);await context.close();contexts.splice(contexts.indexOf(context),1);
    }console.log('People-first detail and legacy challenge390/330 light/dark PASS');return;
   }
-  if(GROUP_UPDATES_ONLY){
-   const {context,page,errors,postedUpdates,updatesState}=await open('light');await page.clock.setFixedTime(GROUP_UPDATE_NOW);await page.goto(base+groupUrl(idUpdates));await page.locator('#group-panel-updates').waitFor();await page.locator('.group-updates').waitFor();
-   await page.locator('#group-update-text').fill(newUpdateText);await page.locator('.group-update-form button[type=submit]').click();await page.locator('[data-group-update="7003"]').waitFor();
-   assert.equal(postedUpdates[0].text,newUpdateText);assert.equal(updatesState().updates[0].created,GROUP_UPDATE_NOW.toISOString(),'the new update returns the shared fixture instant');assert.equal(await page.locator('[data-group-update="7003"] p').innerText(),newUpdateText);
-   const expectedTime=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:GROUP_UPDATE_CLOCK.timezone}).format(GROUP_UPDATE_NOW);
-   assert.equal(await page.locator('[data-group-update="7003"] .group-update-head .ph-txt small').innerText(),`Today at ${expectedTime}`,'the update timestamp uses the shared fixture instant and timezone');assert.deepEqual(errors,[]);
-   await context.close();contexts.splice(contexts.indexOf(context),1);console.log('Group update fixed-clock Today label and post PASS');return;
-  }
+  if(GROUP_UPDATES_ONLY){await groupUpdatesJourney();return;}
   {
    const {context,page,errors}=await open('light',330),posts=[];let fail=true,current={...challengeFixture(three),id:crypto.randomUUID(),legacy_goal:false,can_manage:true,note:'Keep this note',training_for:'Autumn miles'};
    await context.route('**/api/groups/'+idThree+'/challenges',async r=>{if(r.request().method()==='POST'){posts.push(r.request().postDataJSON());if(fail)return r.fulfill({status:503,json:{detail:'Fictional temporary error'}});}return r.fulfill({json:[current]});});
