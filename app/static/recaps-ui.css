@@ -142,7 +142,7 @@
 .recap-share-controls [data-recap-option][aria-disabled=true]{color:var(--tx3);text-decoration:line-through}
 .recap-share-controls #recap-streak-help{margin:0;color:var(--tx2);font-size:12px;line-height:15px}
 .recap-share-controls [data-recap-retry]{width:100%;min-height:44px;margin:2px 0 0}
-.recap-share-sheet .share-picture-note{flex:none;padding:0 8px;font-size:11px;line-height:14px;text-align:center;white-space:normal}
+.recap-share-sheet .share-picture-note{flex:none;padding:0;font-size:10px;line-height:14px;text-align:center;white-space:nowrap}
 .recap-share-sheet .share-picture-status{position:absolute;z-index:1;right:12px;bottom:8px;left:12px;min-height:0;padding:4px 8px;border-radius:8px;background:var(--surface-sheet);font-size:12px;line-height:15px;text-align:center}
 .recap-share-sheet .share-picture-status:empty{display:none}
 .recap-share-sheet .share-picture-actions-recap{grid-template-columns:minmax(0,1fr);gap:0;padding:0 0 max(8px,env(safe-area-inset-bottom))}
