@@ -1899,6 +1899,15 @@ Groups uses `/activity?view=groups`, keeps Home selected, and reuses the private
 Back/Forward and direct links restore the selected Home view. Me keeps only the Settings gear in its header; its card
 remains first and unchanged.
 
+## Group page and conversation sheet · 1 December 2026 (#1671)
+
+Groups keeps one `+ Create group` action below the view switch or compact Groups header; each list row shows only the
+group title and member count, and the empty state is `No groups yet.`. Inside a group, challenges come first, followed
+by one `Conversation` row and then the member roster. The row previews the latest permitted comment and opens a
+content-sized thread sheet; comments and the growing composer stay together there, while the group page retains its
+scroll position. The sheet uses the existing group comment endpoints and permissions. Challenge-post and notification
+behavior remains unchanged until the owner decides otherwise.
+
 
 ## Shared subpage headers and modal ownership · 2 November 2026 (#477/#485)
 

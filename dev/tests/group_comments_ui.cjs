@@ -25,34 +25,38 @@ module.exports=async(browser,base,out='')=>{
     }
     return r.fulfill({json:{}});
    });
-   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   const p=await c.newPage(),errors=[];await p.clock.setFixedTime(new Date('2026-12-01T12:00:00Z'));p.on('pageerror',e=>errors.push(e.message));
    const visit=async()=>{await p.goto(base+route);await p.waitForFunction(()=>App.pageReady);await p.evaluate(()=>document.fonts.ready);};
    const shot=async state=>{if(out){fs.mkdirSync(out,{recursive:true});await p.screenshot({path:path.join(out,`${mode}-${theme}-${width}-${state}.png`),animations:'disabled'});}};
-   await visit();const field=p.locator('#group-update-text'),send=p.getByRole('button',{name:'Post comment',exact:true});
-   assert.equal(await p.locator('.group-updates-section>h2').innerText(),'Comments');assert.equal(await field.getAttribute('placeholder'),'Add a comment…');
-   assert.equal(await p.getByRole('button',{name:'Invite',exact:true}).count(),1);assert.equal(await p.locator('[data-group-invite],.group-updates .group-update-empty').count(),0);
-   const geometry=await p.evaluate(()=>{const f=document.querySelector('#group-update-text').getBoundingClientRect(),b=document.querySelector('.group-update-form button').getBoundingClientRect(),h=document.querySelector('.group-updates-section>h2').getBoundingClientRect(),card=document.querySelector('.group-updates').getBoundingClientRect();return{field:f.height,button:b.height,buttonWidth:b.width,delta:Math.abs(f.top-b.top),gap:card.top-h.bottom,overflow:document.documentElement.scrollWidth>innerWidth+1};});
-   assert(geometry.field>=44&&geometry.field<=48&&geometry.button>=44&&geometry.buttonWidth>=44&&geometry.delta<=1&&geometry.gap===8&&!geometry.overflow,JSON.stringify({mode,theme,width,geometry}));assert(await send.isDisabled());
+   await visit();const row=p.locator('[data-group-conversation]');
+   assert.equal(await row.locator('.group-conversation-copy b').innerText(),'Conversation');assert.equal(await row.locator('.group-conversation-copy small').innerText(),'No comments yet.');
+   assert.equal(await p.getByRole('button',{name:'Invite',exact:true}).count(),1);assert.equal(await p.locator('.group-updates-section').count(),0);
+   const rowBox=await row.boundingBox();assert(rowBox.height>=44&&rowBox.width>=width-32,'Conversation row is an accessible full-width target');
+   await shot('entry-empty');await row.click();const field=p.locator('#group-thread-text'),send=p.getByRole('button',{name:'Post comment',exact:true});
+   assert.equal(await p.locator('.sheet h2').last().innerText(),'Conversation');assert.equal(await field.getAttribute('placeholder'),'Add a comment…');assert.equal(await field.evaluate(f=>f===document.activeElement),false,'opening the thread does not open the keyboard');
+   assert.equal(await p.locator('.group-thread-empty').innerText(),'No comments yet.');assert.equal(await p.locator('[data-group-invite]').count(),0);
+   const geometry=await p.evaluate(()=>{const f=document.querySelector('#group-thread-text').getBoundingClientRect(),b=document.querySelector('.group-thread-compose button').getBoundingClientRect(),composer=document.querySelector('.group-thread-form').getBoundingClientRect(),sheet=document.querySelector('.scrim:has(.group-conversation-sheet)>.sheet').getBoundingClientRect();return{field:f.height,button:b.height,buttonWidth:b.width,delta:Math.abs(f.bottom-b.bottom),sheet:sheet.height,composer:composer.height,overflow:document.documentElement.scrollWidth>innerWidth+1};});
+   assert(geometry.field>=44&&geometry.field<=48&&geometry.button>=44&&geometry.buttonWidth>=44&&geometry.delta<=8&&geometry.sheet>=240&&geometry.sheet<=744&&geometry.composer<geometry.sheet&&!geometry.overflow,JSON.stringify({mode,theme,width,geometry}));assert(await send.isDisabled());
    const minimums=await send.evaluate(b=>({width:parseFloat(getComputedStyle(b).minWidth),height:parseFloat(getComputedStyle(b).minHeight)}));
    assert(minimums.width>=44&&minimums.height>=44,'Post declares at least a44×44px minimum hit area: '+JSON.stringify(minimums));
-   await shot('empty');
+   await shot('empty');await field.fill('Fictional saved draft.');await p.keyboard.press('Escape');await p.waitForFunction(()=>!document.querySelector('.scrim:has(.group-conversation-sheet)'));assert.equal(await p.evaluate(()=>document.activeElement?.matches('[data-group-conversation]')),true,'closing restores focus to the Conversation row');await row.click();assert.equal(await field.inputValue(),'Fictional saved draft.','the draft survives closing and reopening the thread');
    await field.fill('Fictional trail plans.\nMeet at the park.\nBring water.');assert((await field.boundingBox()).height>geometry.field,'composer grows with text');assert(await send.isEnabled());
-   await send.click();await p.locator('.group-update-status:not(:empty)').waitFor();await p.waitForFunction(()=>!document.querySelector('.group-update-form button').disabled);
-   assert.equal(await field.inputValue(),'Fictional trail plans.\nMeet at the park.\nBring water.','failed submit retains the whole draft');assert.match(await p.locator('.group-update-status').innerText(),/try again/i);
+   await send.click();await p.locator('.group-thread-status:not(:empty)').waitFor();await p.waitForFunction(()=>!document.querySelector('.group-thread-form button').disabled);
+   assert.equal(await field.inputValue(),'Fictional trail plans.\nMeet at the park.\nBring water.','failed submit retains the whole draft');assert.match(await p.locator('.group-thread-status').innerText(),/couldn't confirm posting/i);
    if(width===390)await shot('error');
-   fail=false;await send.click();await p.locator('[data-group-update="7003"]').waitFor();assert.equal(posts.length,2);assert.equal(posts[0].text,posts[1].text);assert.match(posts[0].client_id,/^[0-9a-f-]{36}$/);assert.equal(posts[1].client_id,posts[0].client_id,'retry keeps the same admission key');assert.equal(await field.inputValue(),'');
+   fail=false;await p.locator('[data-thread-retry]').click();await p.locator('[data-group-update="7003"]').waitFor();assert.equal(posts.length,2);assert.equal(posts[0].text,posts[1].text);assert.match(posts[0].client_id,/^[0-9a-f-]{36}$/);assert.equal(posts[1].client_id,posts[0].client_id,'retry keeps the same admission key');assert.equal(await field.inputValue(),'');
    if(width===390){
     await shot('posted');reloadFail=true;await field.fill('Fictional second comment.');await send.click();
-    await p.waitForFunction(()=>document.querySelector('.group-update-status').textContent==="Comment posted. Couldn't refresh comments.");
+    await p.waitForFunction(()=>document.querySelector('.group-thread-status').textContent==="Comment posted. Couldn't refresh comments. Refresh");
     assert.equal(posts.length,3,'successful post with failed reload sends only one write');assert.notEqual(posts[2].client_id,posts[1].client_id,'a new comment gets a new admission key');assert.equal(await field.inputValue(),'','committed text is not offered for reposting');
     assert(await send.isDisabled());assert.equal(await field.evaluate(f=>f.readOnly),false,'composer remains available for a new comment');
     assert(!await p.getByText('Kinetta is having trouble right now. Please try again.',{exact:true}).count(),'failed read does not imply the post failed');
     await shot('posted-refresh-error');reloadFail=false;
    }
    // A long thread can always scroll its final card above the floating tabs.
-   rows=Array.from({length:8},(_,i)=>({id:8000+i,username:'alex',text:'Fictional Saturday plans '+i,created:'2026-11-27T12:00:00Z',can_delete:true,reactions:{}}));await visit();
-   await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-   assert(await p.locator('.group-updates').evaluate(card=>{const tabs=document.querySelector('nav.tabs');return !tabs||card.getBoundingClientRect().bottom<=tabs.getBoundingClientRect().top-8;}),'last card clears tabs');
+   rows=Array.from({length:8},(_,i)=>({id:8000+i,username:'alex',text:'Fictional Saturday plans '+i,created:'2026-11-27T12:00:00Z',can_delete:true,reactions:{}}));await visit();await p.locator('[data-group-conversation]').click();
+   const thread=p.locator('.group-thread-list');await thread.evaluate(el=>el.scrollTop=el.scrollHeight);
+   assert(await thread.evaluate(list=>{const last=list.querySelector('[data-group-update]:last-of-type')?.getBoundingClientRect(),compose=document.querySelector('.group-thread-form').getBoundingClientRect();return !!last&&last.bottom<=compose.top;}),'last message scrolls above the fixed composer');
    if(width===390)await shot('thread-end');
    if(width<600){
     await field.focus();
@@ -65,7 +69,7 @@ module.exports=async(browser,base,out='')=>{
     if(width===390)await shot('keyboard');
    }
    assert.deepEqual(errors,[],JSON.stringify({mode,theme,width,errors}));
-   if(width===390){closed=true;rows=[];await visit();assert.equal(await p.locator('.group-update-form').count(),0);assert.equal(await p.locator('.group-updates .group-update-empty').innerText(),'No comments yet.','closed empty group retains a readable state');}
+   if(width===390){closed=true;rows=[];await visit();assert.equal(await p.locator('[data-group-conversation]').innerText().then(text=>text.includes('No comments yet.')),true,'closed empty group retains a readable entry');await p.locator('[data-group-conversation]').click();assert.equal(await p.locator('.group-thread-form').count(),0,'closed group has no composer');assert.equal(await p.locator('.group-thread-empty').innerText(),'No comments yet.');}
   }finally{await c.close();}
  }
  console.log('Group comments:24 web/bridge width/theme cases;44px minimum/grow/retry/post/refresh failure/scroll/keyboard/closed PASS');
