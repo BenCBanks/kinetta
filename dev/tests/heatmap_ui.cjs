@@ -1,14 +1,13 @@
 // Personal route geometry on a disposable server, with fictional local tiles and no provider/device actions.
 'use strict';
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),cp=require('node:child_process'),path=require('node:path'),fs=require('node:fs');
-const {instant:fixtureInstant}=require('./fixture-clock.cjs');
 const base=process.env.KINETTA_URL||'http://localhost:8798',out=process.env.KINETTA_SHOTS;
 async function until(p,f,label){for(let i=0;i<180;i++){if(await p.evaluate(f))return;await p.waitForTimeout(100);}throw Error(label);}
-(async()=>{cp.execFileSync('python3',[path.join(__dirname,'subpages_fixture.py')],{env:{...process.env,KINETTA_URL:base},stdio:'inherit'});const b=await chromium.launch();try{
+(async()=>{cp.execFileSync('python3',[path.join(__dirname,'subpages_fixture.py')],{env:{...process.env,KINETTA_URL:base},stdio:'inherit'});const heatmapNow=new Date(),b=await chromium.launch();try{
  for(const state of ['empty','typical','heavy']){if(process.env.KINETTA_HEATMAP_STATE&&state!==process.env.KINETTA_HEATMAP_STATE)continue;
   const login=await b.newContext();assert.equal((await login.request.post(base+'/api/login',{headers:{Origin:base},data:{login:'zz_test_subpages_'+state,password:'green teapot on the hill'}})).status(),200);const auth=await login.storageState(),lines=await(await login.request.get(base+'/api/heatmap')).json();await login.close();assert.equal(lines.length,{empty:0,typical:20,heavy:120}[state],'owner sees only own private geometry');
   for(const theme of ['light','dark'])for(const size of [{width:390,height:844,root:15},{width:390,height:844,root:16},{width:1280,height:900,root:16,mouse:true},{width:844,height:240,root:16,mouse:true}]){if(size.mouse&&state!=='heavy')continue;
-   const c=await b.newContext({storageState:auth,viewport:size,colorScheme:theme,serviceWorkers:'block',isMobile:!size.mouse,hasTouch:!size.mouse,reducedMotion:'reduce'}),p=await c.newPage(),errors=[],writes=[];await p.clock.setFixedTime(fixtureInstant);let heatmapRequest='';
+   const c=await b.newContext({storageState:auth,viewport:size,colorScheme:theme,serviceWorkers:'block',isMobile:!size.mouse,hasTouch:!size.mouse,reducedMotion:'reduce'}),p=await c.newPage(),errors=[],writes=[];await p.clock.setFixedTime(heatmapNow);let heatmapRequest='';
    await c.addInitScript(root=>document.addEventListener('DOMContentLoaded',()=>{document.documentElement.style.fontSize=root+'px';const original=globalThis.mapInto;globalThis.mapInto=async(...args)=>{const v=await original(...args);if(args[0]?.id==='h-map')globalThis.qaHeatmap=v;return v;};}),size.root);
    p.on('pageerror',e=>errors.push(e.message));await c.route('**/*',r=>{const req=r.request(),u=new URL(req.url());if(u.origin!==base)return r.abort();if(u.pathname==='/api/heatmap')heatmapRequest=req.url();if(!['GET','HEAD'].includes(req.method())){if(u.pathname!=='/api/challenges/signup/continue')writes.push(u.pathname);return r.fulfill({json:{}});}return r.continue();});
    await c.route('**/api/map-config',r=>r.fulfill({json:{kind:'raster',url:base+'/qa-map/{z}/{x}/{y}.svg',dark_url:base+'/qa-dark-map/{z}/{x}/{y}.svg',max_zoom:19,attribution:'Fictional test tiles',attribution_url:'',personal_default:false}}));

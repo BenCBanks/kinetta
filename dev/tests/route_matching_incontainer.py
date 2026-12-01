@@ -57,7 +57,7 @@ try:
  assert close['elapsed_s']==2700 and close['moving_s']==2685,'route detail preserves a sub-30-second pause difference'
  assert unknown['elapsed_s'] is None and unknown['moving_s']==2000,'route detail preserves unknown elapsed without substituting moving duration'
  listed=next(r for r in api_activities.routes({'id':uid}) if r['id']==elapsed_rid);assert listed['best_s']==2700,'route-list best_s now carries best elapsed duration'
- trends=api_activities.progress_trends('run',{'id':uid})['months'];trend=next(row for row in trends if row['n']>=3)
+ trends=api_activities.progress_trends('run',{'id':uid})['months'];trend=next(row for row in trends if row['m']==route_month.strftime('%Y-%m'))
  with db.connect() as c:
   expected=c.execute("""SELECT sum(distance_m) FILTER (WHERE distance_m>0 AND elapsed_s>0) AS pace_d,
       sum(elapsed_s) FILTER (WHERE distance_m>0 AND elapsed_s>0) AS pace_t,
