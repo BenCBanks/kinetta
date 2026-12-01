@@ -36,7 +36,7 @@ function journeys(fixtures){
   const admin=['report','signup_admin'].includes(note.kind),edit=note.kind==='activity_ready';
   let end,clockTime;
   if(note.kind==='monthly_summary'){
-   const fixtureNow=new Date('2026-11-11T12:00:00.000Z'),previous=new Date(Date.UTC(fixtureNow.getUTCFullYear(),fixtureNow.getUTCMonth()-1,1));
+   const fixtureNow=new Date(),previous=new Date(Date.UTC(fixtureNow.getUTCFullYear(),fixtureNow.getUTCMonth()-1,1));clockTime=fixtureNow.toISOString();
    const period=previous.toISOString().slice(0,7),title=previous.toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
    note.period_type='month';note.period=period;note.link='/notifications?summary='+period;
    note.text='Your '+previous.toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})+' summary is ready';
