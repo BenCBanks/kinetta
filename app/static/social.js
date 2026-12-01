@@ -1538,6 +1538,7 @@ function openGroupConversation(group,el,trigger){
   const account=readOwner(),key=JSON.stringify([Native.base||location.origin,App.me?.id||null,group.id]),base='/api/groups/'+encodeURIComponent(group.id),cached=Array.isArray(group.updates),savedDraft=groupCommentDrafts.get(key)||{text:'',client_id:null};
   const rows=()=>Array.isArray(group.updates)?group.updates:[];
   const html=`<div class="group-conversation-sheet"><div class="group-thread-list" role="list" aria-label="Conversation" aria-busy="${!cached}"></div><p class="group-thread-status small muted" role="status" aria-live="polite"></p>${group.closed?'':'<form class="group-thread-form"><label class="vh" for="group-thread-text">Add a comment</label><div class="group-thread-compose">'+groupMemberAvatar(App.me?.login,App.me?.photo)+'<textarea id="group-thread-text" name="text" maxlength="200" rows="1" placeholder="Add a comment…" required></textarea><button type="submit" class="c-send" aria-label="Post comment" disabled>Post</button></div></form>'}</div>`;
+  trigger?.focus({preventScroll:true});
   sheet('Conversation',html,(body,close)=>{
     const panel=$('.group-conversation-sheet',body),list=$('.group-thread-list',panel),status=$('.group-thread-status',panel),form=$('.group-thread-form',panel),field=form?.elements.text,send=form?.querySelector('[type=submit]');let draft={...savedDraft},posting=false,denied=false,revision=0;
     const current=()=>panel.isConnected&&account===readOwner(),saveDraft=next=>{if(next.text)groupCommentDrafts.set(key,next);else groupCommentDrafts.delete(key);};
