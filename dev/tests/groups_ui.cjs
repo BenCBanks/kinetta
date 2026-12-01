@@ -193,7 +193,7 @@ async function capture(page,name,selector,{hideChrome=false,fullPage=true}={}){
    if(!edit)await context.route('**/api/groups/'+idThree,route=>failRefresh&&route.request().method()==='GET'?route.fulfill({status:503,json:{detail:'Fictional refresh failure'}}):route.fallback());
    if(edit){await page.goto(base+challengeUrl(idThree));await page.locator('[data-challenge-options]').click();await page.locator('[data-challenge-edit]').click();}
    else{await page.goto(base+groupUrl(idThree));await page.locator('[data-group-add-challenge]').click();}
-   const form=page.locator('.group-challenge-form');await form.waitFor();if(!edit)await form.locator('[name=title]').fill('Fictional monthly miles');
+   const form=page.locator('.group-challenge-form');await form.waitFor();await page.locator('.scrim.is-closing').waitFor({state:'detached'});if(!edit)await form.locator('[name=title]').fill('Fictional monthly miles');
    await form.locator('[data-expand="goal"]').click();assert.equal(await page.locator('.scrim').count(),1,'Goal expands inline without stacking a sheet');
    await page.locator('[data-type="sessions"]').click();await form.locator('[name=goal_target]').fill('1.5');await form.evaluate(el=>el.requestSubmit());
    assert.equal(await form.locator('.group-challenge-errors').innerText(),'Enter a whole number.');assert.equal(await form.locator('[name=goal_target]').evaluate(el=>document.activeElement===el),true,'whole-number errors focus Target');
