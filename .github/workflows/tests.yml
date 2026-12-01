@@ -39,7 +39,7 @@ jobs:
       KINETTA_VERSION: ci
       CHANGED_UI_SHARD: ${{ matrix.shard }}/3
       KINETTA_CHANGED_SPACING: '0'
-      KINETTA_GROUPS_SHOTS: ${{ runner.temp }}/kinetta-group-challenge-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+      KINETTA_GROUPS_SHOTS: /tmp/kinetta-group-challenge-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
       KINETTA_CHALLENGE_SHOTS_ONLY: '1'
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +75,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: group-challenge-detail-${{ github.sha }}-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/kinetta-group-challenge-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: /tmp/kinetta-group-challenge-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           if-no-files-found: ignore
       - name: Check aggregate Features portal with fictional history (writes blocked)
         if: matrix.shard == 1
