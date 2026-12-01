@@ -2,6 +2,8 @@
 import datetime as dt
 import copy
 import math
+import re
+from pathlib import Path
 from app import notification_words as words
 
 ROW={'id':7,'user_id':1,'activity_id':2,'recipient_name':'Alex Example','sport':'run','activity':'Morning Run','distance_m':8062.81344,'moving_s':2460,'elapsed_s':2500,'units':'imperial'}
@@ -60,6 +62,25 @@ def run():
     assert '\n' not in title and '\u202e' not in title and len(title)<40 and len(body)<160 and '…' in body
     assert not any(word in (title+body).lower()for word in ['calorie','streak','kit'])
     assert ROW==original
+    # Keep the notification route templates and native path gate in sync without importing server dependencies.
+    source=Path('app/static/native.js').read_text()
+    route=re.search(r'const PUSH_PATH = /(.*)/i;',source)
+    assert route, 'native push path allowlist is present'
+    allowed=re.compile(route.group(1),re.I)
+    group='12345678-1234-4abc-8def-1234567890ab'
+    notify_source=Path('app/notify.py').read_text()
+    templates=[
+        ('''f"/groups/invites/{r['group_friend_invite_id']}"''',f'/groups/invites/23'),
+        ('''f"/groups/{r['group_id']}"''',f'/groups/{group}'),
+        ("'/me/challenges/'+r['challenge_code']",'/me/challenges/fictional-challenge'),
+    ]
+    emitted=[]
+    for template,link in templates:
+        assert template in notify_source,f'notify.py group/challenge route changed; review its native push allowlist: {template}'
+        emitted.append(link)
+    for link in emitted:assert allowed.fullmatch(link),f'notify.py emitted a group/challenge link native.js would drop: {link}'
+    group_challenge=f'/groups/{group}/challenges/abcdef01-2345-4abc-8def-1234567890ab'
+    assert allowed.fullmatch(group_challenge), 'the app-supported group challenge destination is allowed'
     print('Warm workout wording: sports/name/stable rotation, true highlight priority/ties, units, plain fallback, truncation and owner guards PASS')
 
 if __name__=='__main__':run()

@@ -36,11 +36,18 @@ function device(background = null, push = null) {
 }
 (async () => {
   await require('./native_push_consent.cjs')(device);
-  for(const [server,path,allowed] of [['https://example.test','/activity/42',true],['https://example.test','/activity/42?edit=1',true],['https://example.test','/activity/friends/42?edit=1',false],['https://example.test','/activity/42?edit=2',false],['https://example.test','/activity/42?edit=1&next=/me',false],['https://example.test','/activity/42?edit=1#other',false],['https://other.example.test','/activity/42?edit=1',false],['https://example.test','/routes/shared/42',false],['https://example.test','/add/fictional',true],['https://other.example.test','/routes/shared/42',false],['https://example.test','//elsewhere.test',false]]) {
+  const group='12345678-1234-4abc-8def-1234567890ab',challenge='abcdef01-2345-4abc-8def-1234567890ab';
+  for(const [server,path,allowed] of [['https://example.test','/activity/42',true],['https://example.test','/activity/42?edit=1',true],['https://example.test','/activity/friends/42?edit=1',false],['https://example.test','/activity/42?edit=2',false],['https://example.test','/activity/42?edit=1&next=/me',false],['https://example.test','/activity/42?edit=1#other',false],['https://other.example.test','/activity/42?edit=1',false],['https://example.test','/routes/shared/42',false],['https://example.test','/add/fictional',true],['https://example.test','/groups/invites/23',true],['https://example.test',`/groups/${group}`,true],['https://example.test',`/groups/${group}/challenges/${challenge}`,true],['https://example.test','/groups/invites/0',false],['https://example.test','/groups/not-a-uuid',false],['https://example.test',`/groups/${group}/challenges/not-a-uuid`,false],['https://other.example.test','/routes/shared/42',false],['https://example.test','//elsewhere.test',false]]) {
     const opened=[],messages=[],linkPush={takePending:async()=>({url:path,server}),status:async()=>({allowed:false}),addListener(){}};
     const link=device(null,linkPush);await link.n.ready;link.n.base='https://example.test';link.n.token='fictional-native-session';link.ctx.go=p=>opened.push(p);link.ctx.toast=m=>messages.push(m);
     link.n.syncPush();await link.n.pushNavigationReady;assert.equal(opened.length,allowed?1:0,'shared link path/server allowlist');if(allowed)assert.equal(opened[0],path);
   }
+  // A tap while the app is already running arrives through notificationOpened, not takePending at launch.
+  let pendingUrl=`/groups/${group}`;const runningEvents={},runningPush={takePending:async()=>({url:pendingUrl,server:'https://example.test'}),status:async()=>({allowed:false}),addListener:(name,fn)=>{runningEvents[name]=fn;}};
+  const running=device(null,runningPush),runningOpened=[];await running.n.ready;running.n.base='https://example.test';running.n.token='fictional-native-session';running.ctx.go=p=>runningOpened.push(p);
+  running.n.syncPush();await running.n.pushNavigationReady;assert.deepEqual(runningOpened,[pendingUrl],'cold start opens a pending group route');
+  pendingUrl='/groups/invites/23';runningEvents.notificationOpened();await running.n.pushNavigationReady;
+  assert.deepEqual(runningOpened,[`/groups/${group}`,pendingUrl],'running app opens a group invitation tap');
   const registrations = [], pushEvents = {};
   const push = {status: async () => ({allowed: true, denied: false}),
     register: async () => ({token: 'ab'.repeat(32), environment: 'production'}),
