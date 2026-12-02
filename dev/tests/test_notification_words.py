@@ -86,6 +86,7 @@ def run():
         '/me/milestones': ['/me/milestones'],
         '/me/challenges/{}': ['/me/challenges/fictional-challenge'],
         '/groups/{}': [f'/groups/{group}'],
+        '/groups/{}/challenges/{}': [f'/groups/{group}/challenges/abcdef01-2345-4abc-8def-1234567890ab'],
         '/groups/invites/{}': ['/groups/invites/23'],
         '/activity/{}?edit=1': ['/activity/42?edit=1'],
         '/me/friends': ['/me/friends'],

@@ -18,6 +18,12 @@ assert(comment.includes('5 min ago')&&comment.includes('data-kind="comment"'));
 const old=c.noteRow({kind:'cheer',read:true,link:'/a',created:ago(60*30),who:{name:'Jo'},text:'Someone else cheered'});
 assert(!old.includes('note-dot')&&!old.includes('. New.')&&!old.includes('<b>')&&old.includes('Yesterday'),'read rows have no dot slot; non-leading names stay plain and times stay compact');
 assert(old.includes('class="note-time"'),'notification time has its right-aligned row target');
+const future=c.noteRow({kind:'future_notice',read:false,link:'/groups/fictional',created:ago(1),text:'A new item is ready'});
+assert(future.includes('A new item is ready')&&future.includes('data-k="people"')&&future.includes('href="/groups/fictional"'),
+  'an older client renders an unknown kind with the generic icon, server copy and escaped destination');
+const groupChallenge=c.noteRow({kind:'group_challenge',read:false,link:'/groups/11111111-1111-4111-8111-111111111111/challenges/22222222-2222-4222-8222-222222222222',created:ago(1),text:'New challenge: Fictional trail sessions'});
+assert(groupChallenge.includes('data-kind="group_challenge"')&&groupChallenge.includes('data-k="trophy"')&&groupChallenge.includes('New challenge: Fictional trail sessions'),
+  'group challenge notices have a familiar icon and show the server supplied title');
 const summary=c.noteRow({kind:'monthly_summary',period_type:'month',period:'2026-10',read:false,link:'/notifications?summary=2026-10',created:ago(2),who:{name:'Kinetta'},text:'Your October summary is ready',detail:'112 mi · 18 workouts'});
 assert(summary.includes('data-summary-type="month" data-summary-period="2026-10"')&&summary.includes('112 mi · 18 workouts'),'monthly summaries expose a period link and private computed detail');
 c.openSummary('month','2026-10');assert.equal(JSON.stringify(opened.pop()),'[{"period":"month","offset":1}]','a recent monthly item opens its exact month');

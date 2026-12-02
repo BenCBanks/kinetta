@@ -140,7 +140,7 @@ NEW_EXPORTS = {
     'group_weekly_reactions': ('group_weekly_reactions', 'group_id week_start kind created'),
     'group_friend_invites': ('group_friend_invites', 'group_id status created_at expires_at responded_at'),
     'achievement_moment_reactions': ('achievement_moment_reactions', 'owner_id week_start kind created'),
-    'notifications': ('notifications', 'id kind activity_id dish_id comment_id created read_at reaction_kind milestone_id challenge_id group_id group_update_id group_week_start group_friend_invite_id'),
+    'notifications': ('notifications', 'id kind activity_id dish_id comment_id created read_at reaction_kind milestone_id challenge_id group_id group_update_id group_week_start group_friend_invite_id group_challenge_id'),
     'meal_reminder_attempts': ('meal_reminder_attempts', 'day meal attempted_at delivered'),
     'strava_uploads': ('strava_uploads', 'id size received state audience cursor preview result error_code created updated expires'),
     'strava_import_stage': ('strava_import_stage', 'state upload_id reminder_opt_in reminder_due reminder_attempted reminder_sent updated expires'),

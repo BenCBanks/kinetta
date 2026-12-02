@@ -2,7 +2,7 @@
 // 2026-10-12 (Ben): the bell shows only your notifications; phone-notification settings live in Me > Settings
 // (/me/notifications). The inbox follows its entry tab, without becoming that tab’s saved root.
 const PUSH_NAMES = {friends: 'Friend requests', cheers: 'Cheers & reactions', comments: 'Comments', dishes: 'Shared meals', activities: 'New workouts', milestones:'Milestones (at most one a day)',challenge_joins:'Someone joins your challenge',challenge_reminders:'Challenge reminders',challenge_finished:'Challenge finish pictures'};
-const NOTE_ICON = {challenge_reminder:'trophy',challenge_join:'trophy',challenge_finished:'trophy',milestone:'trophy',friend_request: 'people', friend_accepted: 'people', group_invite:'people', cheer: 'cheer', group_update:'people', group_cheer:'cheer', group_monday_recap:'calendar', comment: 'comment', dish_shared: 'pot', activity_ready: 'check', streak_reminder:'check', report: 'lock', monthly_summary:'calendar'};
+const NOTE_ICON = {challenge_reminder:'trophy',challenge_join:'trophy',challenge_finished:'trophy',milestone:'trophy',friend_request: 'people', friend_accepted: 'people', group_invite:'people', group_challenge:'trophy', cheer: 'cheer', group_update:'people', group_cheer:'cheer', group_monday_recap:'calendar', comment: 'comment', dish_shared: 'pot', activity_ready: 'check', streak_reminder:'check', report: 'lock', monthly_summary:'calendar'};
 // Inbox copy is separate from push wording; old servers retain their original text.
 function noteRow(n) {
   const name = n.who && n.who.name, text = String(n.compact_text || n.text || '') + (n.detail ? ' · '+n.detail : '');

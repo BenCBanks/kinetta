@@ -154,11 +154,15 @@ def create(group_id: UUID, body: ChallengeCreate, user=Depends(current_user)):
             FROM group_members m LEFT JOIN group_challenges legacy ON legacy.legacy_group_id=m.group_id
             LEFT JOIN group_challenge_members s ON s.challenge_id=legacy.id AND s.user_id=m.user_id
             WHERE m.group_id=%s AND m.status='active' ''',(q['id'],group_id))
-        # The existing group feed/bell reaches members, respects mute/blocks, and needs no new push channel.
-        text = f'New challenge: {q["title"]}. Sharing is on unless you turned it off for this group. Change it in the challenge.'
-        update = c.execute('INSERT INTO group_updates(group_id,user_id,text) VALUES(%s,%s,%s) RETURNING id',
-                           (group_id,user['id'],text)).fetchone()
-        G._group_notice_members(c,group_id,user['id'],'group_update',update_id=update['id'])
+        # A challenge has its own bell link; keep group notice recipients and visibility rules.
+        c.execute('''INSERT INTO notifications(user_id,kind,actor_id,group_id,group_challenge_id)
+            SELECT m.user_id,'group_challenge',%s,%s,%s FROM group_members m JOIN users u ON u.id=m.user_id
+            WHERE m.group_id=%s AND m.status='active' AND NOT m.notifications_muted
+              AND m.user_id<>%s AND NOT u.needs_email_confirm AND u.suspended_at IS NULL
+              AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=m.user_id AND b.blocked=%s)
+                OR (b.user_id=%s AND b.blocked=m.user_id))
+            ON CONFLICT(user_id,group_challenge_id) WHERE kind='group_challenge' DO NOTHING''',
+            (user['id'],group_id,q['id'],group_id,user['id'],user['id'],user['id']))
         return _view(c,group,q,user['id'])
 
 
