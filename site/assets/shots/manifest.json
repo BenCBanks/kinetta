@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-06T14:45:24.108819+00:00",
-  "revision": "88f0c85548604e37322cf3d2b237262ffcda287c",
+  "generated_at": "2026-12-07T17:27:46.139081+00:00",
+  "revision": "efdf612315d7db9e7e04b827a79543a4630e4e0d",
   "simulator_captures": {
-    "source_revision": "88f0c85548604e37322cf3d2b237262ffcda287c",
+    "source_revision": "efdf612315d7db9e7e04b827a79543a4630e4e0d",
     "device": "iPhone 16",
     "runtime": "iOS 26.5",
     "sdk": "26.5",
@@ -29,7 +29,7 @@
         "sdk": "26.5",
         "safe_top_points": 59,
         "fixture": "dev/tests/native-ui/appstore.cjs",
-        "source_sha256": "cf6d60d9b5f5e8aaf63122a279793a4807bbbef27e1afb2d4cc0337e1e5939f1",
+        "source_sha256": "d4da677e50687748d858ab4798bd10a164fcad1cbd8cb369c681a9226775f028",
         "two_x": "light-achievements.webp",
         "one_x": "light-achievements-1x.webp"
       },
@@ -53,7 +53,7 @@
         "sdk": "26.5",
         "safe_top_points": 59,
         "fixture": "dev/tests/native-ui/appstore.cjs",
-        "source_sha256": "eb61d34c052988bbeaf323c22d9f55046199ebadef7020e72dbc3c9b7cbe28ac",
+        "source_sha256": "78035c6345a6825ebaef379c0801bc1d890a95a69062837eed120fae561c3301",
         "two_x": "light-activity-detail.webp",
         "one_x": "light-activity-detail-1x.webp"
       },
