@@ -10,6 +10,10 @@ Activity tracking + food and health: runs, rides, walks, lifting, training plans
 
 <p align="center"><a href="https://login.kinetta.app/beta">Join the beta</a> · <a href="https://kinetta.app">kinetta.app</a></p>
 
+> **Status (December 2026): paused.** Kinetta reached an external iPhone beta through TestFlight and stops there for now;
+> App Store submission is deferred. The hosted app keeps running, but no new features are planned. Parked work is listed in
+> [#1190](https://github.com/BenCBanks/kinetta/issues/1190).
+
 ---
 
 Kinetta is a made-up word: *kinetic*, for the energy of moving every day, and *kin*, for the people you move with.
